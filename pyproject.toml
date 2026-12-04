@@ -12,6 +12,9 @@ dependencies = [
     "chess>=1.11",
 ]
 
+[project.scripts]
+xadrez = "xadrez3d.ui_terminal.jogo:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8",

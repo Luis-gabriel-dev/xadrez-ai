@@ -24,3 +24,15 @@ caminho = "C:/caminho/para/stockfish.exe"
 ```bash
 pytest
 ```
+
+## Jogar no terminal
+
+Com o `.venv` ativado:
+
+```bash
+xadrez                                 # pergunta o nível e a cor
+xadrez --nivel 3 --cor pretas          # direto
+xadrez --ascii                         # peças em letras, se o terminal não mostrar ♔♕♖
+```
+
+Lances em SAN (`e4`, `Nf3`, `O-O`, `exd5`, `e8=Q`) ou UCI (`e2e4`, `g1f3`). Comandos: `lances`, `desfazer`, `ajuda`, `sair`. As partidas ficam salvas em PGN em `data/partidas/`.

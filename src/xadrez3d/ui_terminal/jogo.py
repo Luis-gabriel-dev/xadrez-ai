@@ -1,0 +1,222 @@
+"""Partida no terminal contra a IA."""
+
+from __future__ import annotations
+
+import argparse
+import random
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import chess
+
+from xadrez3d.config import carregar_config
+from xadrez3d.core.partida import FimDeJogo, LanceIlegal, Partida
+from xadrez3d.engine.motor import escolher_lance
+from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS
+from xadrez3d.ui_terminal.desenho import desenhar_tabuleiro
+from xadrez3d.ui_terminal.entrada import COMANDOS, Comando, EntradaInvalida, interpretar
+
+Entrada = Callable[[str], str]
+Saida = Callable[[str], None]
+EscolherLance = Callable[[chess.Board, int, random.Random], chess.Move]
+
+
+def _nome_cor(cor: chess.Color) -> str:
+    return "brancas" if cor == chess.WHITE else "pretas"
+
+
+class JogoTerminal:
+    """Laço de uma partida. Entrada, saída e motor são injetáveis para os testes."""
+
+    def __init__(
+        self,
+        *,
+        nivel: int,
+        cor_jogador: chess.Color,
+        pasta_partidas: Path,
+        entrada: Entrada = input,
+        saida: Saida = print,
+        rng: random.Random | None = None,
+        escolher: EscolherLance = escolher_lance,
+        ascii: bool = False,
+        fen: str | None = None,
+    ) -> None:
+        self.nivel = nivel
+        self.cor_jogador = cor_jogador
+        self.pasta_partidas = pasta_partidas
+        self.entrada = entrada
+        self.saida = saida
+        self.rng = rng or random.Random()
+        self.escolher = escolher
+        self.ascii = ascii
+
+        nome_ia = f"IA nível {nivel} ({NOMES_NIVEIS[nivel]})"
+        self.partida = Partida(
+            fen,
+            brancas="Jogador" if cor_jogador == chess.WHITE else nome_ia,
+            pretas=nome_ia if cor_jogador == chess.WHITE else "Jogador",
+            cabecalhos={"NivelIA": str(nivel), "CorIA": _nome_cor(not cor_jogador)},
+        )
+        self.caminho_pgn: Path | None = None
+
+    # ------------------------------------------------------------------ exibição
+
+    def _mostrar(self) -> None:
+        t = self.partida.tabuleiro
+        self.saida("")
+        self.saida(desenhar_tabuleiro(t, self.cor_jogador, ascii=self.ascii))
+        if t.move_stack:
+            ultimo = t.pop()
+            self.saida(f"Último lance: {t.san(ultimo)}")
+            t.push(ultimo)
+        if t.is_check():
+            self.saida("Xeque!")
+
+    def _ajuda(self) -> None:
+        self.saida("Digite um lance em SAN (e4, Nf3, O-O, exd5, e8=Q) ou UCI (e2e4, g1f3).")
+        for nome, descricao in COMANDOS.items():
+            self.saida(f"  {nome:<9} {descricao}")
+
+    def _listar_lances(self) -> None:
+        t = self.partida.tabuleiro
+        sans = sorted(t.san(m) for m in t.legal_moves)
+        self.saida(f"Lances legais ({len(sans)}): " + ", ".join(sans))
+
+    # ------------------------------------------------------------------ ações
+
+    def _desfazer(self) -> None:
+        """Volta até o jogador ter a vez de novo, desfazendo o lance dele e a resposta da IA."""
+        jogador_comecou = self.partida.tabuleiro.root().turn == self.cor_jogador
+        minimo = 1 if jogador_comecou else 2  # se a IA começou, o 1º lance é dela
+        if len(self.partida.lances) < minimo:
+            self.saida("Não há lance seu para desfazer.")
+            return
+        self.partida.desfazer()
+        while self.partida.vez != self.cor_jogador:
+            self.partida.desfazer()
+        self.saida("Lance desfeito.")
+
+    def _vez_da_ia(self) -> None:
+        self.saida("IA pensando...")
+        lance = self.escolher(self.partida.tabuleiro, self.nivel, self.rng)
+        san = self.partida.fazer_lance(lance)
+        self.saida(f"IA jogou {san}")
+
+    def _vez_do_jogador(self) -> bool:
+        """Lê e executa uma entrada. Devolve False se o jogador quer sair."""
+        try:
+            texto = self.entrada(f"Seu lance ({_nome_cor(self.cor_jogador)}): ")
+        except (EOFError, KeyboardInterrupt):
+            self.saida("")
+            return False
+        try:
+            resultado = interpretar(self.partida.tabuleiro, texto)
+        except EntradaInvalida as e:
+            self.saida(str(e))
+            return True
+
+        if isinstance(resultado, Comando):
+            if resultado.nome == "sair":
+                return False
+            if resultado.nome == "desfazer":
+                self._desfazer()  # o laço redesenha o tabuleiro porque o histórico mudou
+            elif resultado.nome == "lances":
+                self._listar_lances()
+            elif resultado.nome == "ajuda":
+                self._ajuda()
+            return True
+
+        try:
+            self.partida.fazer_lance(resultado)
+        except LanceIlegal as e:  # não deveria acontecer: interpretar já valida
+            self.saida(f"Lance ilegal: {e}")
+        return True
+
+    # ------------------------------------------------------------------ laço
+
+    def rodar(self) -> FimDeJogo | None:
+        """Joga até o fim ou até o jogador sair. Salva o PGN e devolve como terminou."""
+        self.saida(
+            f"Você joga de {_nome_cor(self.cor_jogador)} contra a "
+            f"IA nível {self.nivel} ({NOMES_NIVEIS[self.nivel]}). "
+            "Digite 'ajuda' para ver os comandos."
+        )
+        precisa_mostrar = True
+        while not self.partida.terminou:
+            if self.partida.vez != self.cor_jogador:
+                self._vez_da_ia()
+                precisa_mostrar = True
+                continue
+            if precisa_mostrar:
+                self._mostrar()
+            antes = len(self.partida.lances)
+            if not self._vez_do_jogador():
+                self.saida("Partida encerrada pelo jogador.")
+                break
+            precisa_mostrar = len(self.partida.lances) != antes
+
+        fim = self.partida.fim()
+        if fim is not None:
+            self._mostrar()
+            self.saida(fim.descricao())
+        if self.partida.lances:
+            self.caminho_pgn = self.partida.salvar_pgn(self.pasta_partidas)
+            self.saida(f"Partida salva em {self.caminho_pgn}")
+        return fim
+
+
+# ---------------------------------------------------------------------- linha de comando
+
+
+def _perguntar_nivel(entrada: Entrada, saida: Saida) -> int:
+    saida("Níveis: " + ", ".join(f"{n} {NOMES_NIVEIS[n]}" for n in sorted(NIVEIS)))
+    while True:
+        texto = entrada("Escolha o nível da IA [1-5]: ").strip()
+        if texto.isdigit() and int(texto) in NIVEIS:
+            return int(texto)
+        saida("Digite um número de 1 a 5.")
+
+
+def _perguntar_cor(entrada: Entrada, saida: Saida) -> chess.Color:
+    while True:
+        texto = entrada("Você quer jogar de brancas ou pretas? [b/p]: ").strip().lower()
+        if texto in ("b", "brancas", "branco", "w"):
+            return chess.WHITE
+        if texto in ("p", "pretas", "preto"):
+            return chess.BLACK
+        saida("Digite b (brancas) ou p (pretas).")
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Xadrez no terminal contra a IA.")
+    parser.add_argument("--nivel", type=int, choices=sorted(NIVEIS), help="nível da IA (1 a 5)")
+    parser.add_argument("--cor", choices=["brancas", "pretas"], help="sua cor")
+    parser.add_argument("--ascii", action="store_true", help="peças em letras em vez de Unicode")
+    args = parser.parse_args(argv)
+
+    # No Windows, a saída redirecionada pode não ser UTF-8; evita erro com as peças Unicode.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+    try:
+        nivel = args.nivel or _perguntar_nivel(input, print)
+        if args.cor:
+            cor = chess.WHITE if args.cor == "brancas" else chess.BLACK
+        else:
+            cor = _perguntar_cor(input, print)
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return
+
+    config = carregar_config()
+    JogoTerminal(
+        nivel=nivel,
+        cor_jogador=cor,
+        pasta_partidas=config.pasta_dados / "partidas",
+        ascii=args.ascii,
+    ).rodar()
+
+
+if __name__ == "__main__":
+    main()
