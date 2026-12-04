@@ -1,0 +1,17 @@
+# Configuração do xadrez3d.
+# Para mudar algo só na sua máquina, crie um config.local.toml (fora do git)
+# com as mesmas seções: os valores dele sobrescrevem os daqui.
+# Caminhos relativos são resolvidos a partir da raiz do projeto.
+
+[stockfish]
+caminho = "tools/stockfish/stockfish.exe"
+profundidade = 15
+
+[ollama]
+# Usado a partir da Fase 3. Alternativa mais leve: "qwen2.5:7b-instruct".
+modelo = "qwen2.5:14b"
+temperatura = 0.3
+timeout_s = 30
+
+[dados]
+pasta = "data"

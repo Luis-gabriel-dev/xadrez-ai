@@ -1,0 +1,38 @@
+# Ambiente virtual
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Ferramentas
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Dados do jogo (banco SQLite, PGNs salvos)
+data/
+
+# Binários externos baixados (Stockfish)
+tools/
+
+# Configuração local (sobrescreve o config.toml)
+config.local.toml
+.env
+
+# Configurações locais do Claude Code
+.claude/settings.local.json
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude
+CLAUDE.MD
+docs
