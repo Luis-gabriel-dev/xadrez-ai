@@ -58,6 +58,11 @@ def _chave(b: chess.Board) -> tuple:
     return b._transposition_key()
 
 
+def _material_insuficiente(b: chess.Board) -> bool:
+    # Com 5 peças ou mais nunca é insuficiente; o teste barato evita a chamada completa.
+    return chess.popcount(b.occupied) <= 4 and b.is_insufficient_material()
+
+
 def _nota_para_tt(nota: int, ply: int) -> int:
     """Mate é guardado relativo ao nó, não à raiz, para valer vindo de outro caminho."""
     if nota >= LIMIAR_MATE:
@@ -129,14 +134,15 @@ class _Busca:
     # ------------------------------------------------------------------ busca
 
     def negamax(self, b: chess.Board, prof: int, alfa: int, beta: int, ply: int) -> int:
+        # Empates que não dependem de haver lances: testados antes de ir para a quiescência,
+        # para valerem também na última camada. Nenhum deles pode ser xeque-mate.
+        if b.halfmove_clock >= 4 and b.is_repetition(2):
+            return 0  # repetir é empate; já na primeira repetição, para a busca não girar
+        if _material_insuficiente(b):
+            return 0
         if prof <= 0 or ply >= _MAX_PLY - 1:
             return self.quiescencia(b, alfa, beta, ply, self.qprof)
         self._contar_no()
-
-        if b.halfmove_clock >= 100 or b.is_insufficient_material():
-            return 0
-        if b.halfmove_clock >= 4 and b.is_repetition(2):
-            return 0  # repetir é empate; já na primeira repetição, para a busca não girar
 
         chave = _chave(b)
         lance_tt = None
@@ -155,6 +161,8 @@ class _Busca:
         lances = list(b.legal_moves)
         if not lances:
             return -(MATE - ply) if b.is_check() else 0
+        if b.halfmove_clock >= 100:
+            return 0  # 50 lances: só depois de ver que não é mate
 
         alfa_original = alfa
         melhor, melhor_lance = -INFINITO, None
@@ -191,10 +199,16 @@ class _Busca:
             lances = list(b.legal_moves)
             if not lances:
                 return -(MATE - ply)
+            if b.halfmove_clock >= 100:
+                return 0
             if qprof <= 0:
                 return avaliar(b)
             melhor = -INFINITO
         else:
+            if b.halfmove_clock >= 100 or _material_insuficiente(b):
+                return 0
+            if not any(b.generate_legal_moves()):
+                return 0  # afogamento: sem isso, o "stand pat" contaria a vantagem inteira
             parado = avaliar(b)  # "stand pat": quem joga pode não capturar nada
             if parado >= beta or qprof <= 0:
                 return parado

@@ -93,3 +93,20 @@ def test_nivel_4_converte_final_ganho_contra_defesa_forte(fen):
     while not b.is_game_over(claim_draw=True) and len(b.move_stack) < 100:
         b.push(escolher_lance(b, 4))
     assert b.is_checkmate()
+
+
+def test_ruido_nunca_escolhe_lance_fora_da_margem():
+    # Dama branca atacada: h2h4 entrega a dama (-910), mas a busca só sabe que é <= -55.
+    # O ruído não pode sortear um lance cuja nota é só um limite superior.
+    b = chess.Board("rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3")
+    params = ParametrosForca(1, ruido_cp=150, profundidade_quiescencia=2)
+    for seed in range(200):
+        lance = escolher_lance(b, params, random.Random(seed))
+        b.push(lance)
+        dama_viva = bool(b.pieces(chess.QUEEN, chess.WHITE))
+        perde_dama = dama_viva and any(
+            b.is_capture(m) and m.to_square in b.pieces(chess.QUEEN, chess.WHITE)
+            for m in b.legal_moves
+        )
+        b.pop()
+        assert not perde_dama, f"seed {seed}: {lance.uci()} deixa a dama ser capturada"

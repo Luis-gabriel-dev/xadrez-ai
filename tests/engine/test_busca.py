@@ -95,3 +95,33 @@ def test_margem_da_nota_exata_aos_lances_proximos():
 def test_sem_lances_levanta_erro():
     with pytest.raises(ValueError):
         buscar(chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"), 2)
+
+
+# Casos achados na revisão: empates na última camada da busca.
+
+
+def test_profundidade_1_ve_afogamento():
+    # Kd5?? afoga o rei preto em a8. Antes, a quiescência contava a dama a mais.
+    b = chess.Board("k7/2Q5/8/8/4K3/8/8/8 w - - 0 1")
+    r = buscar(b, 1)
+    b.push(r.melhor)
+    assert not b.is_stalemate()
+    assert r.notas[chess.Move.from_uci("e4d5")] == 0
+
+
+def test_profundidade_1_ve_repeticao():
+    # Com dama e torre a mais, Kf3 repetiria a posição pela 3ª vez e empataria.
+    b = chess.Board("4R3/8/7Q/8/8/k4K2/8/8 b - - 1 1")
+    for u in ("a3b4", "f3g4", "b4a3", "g4f3", "a3b4", "f3g4", "b4a3"):
+        b.push_uci(u)
+    r = buscar(b, 1)
+    assert r.melhor != chess.Move.from_uci("g4f3")
+    assert r.notas[chess.Move.from_uci("g4f3")] == 0
+
+
+def test_mate_vale_mais_que_regra_dos_50_lances():
+    # O lance que dá mate também completa os 100 meios-lances: vale o mate.
+    b = chess.Board("7k/8/6K1/8/8/8/8/R7 w - - 99 80")
+    r = buscar(b, 2)
+    assert r.melhor == chess.Move.from_uci("a1a8")
+    assert e_mate(r.nota) and r.nota > 0

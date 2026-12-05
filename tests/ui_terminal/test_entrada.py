@@ -68,3 +68,16 @@ def test_lance_ambiguo_explica():
     with pytest.raises(EntradaInvalida, match="ambíguo"):
         interpretar(b, "Nd2")
     assert interpretar(b, "Nbd2") == chess.Move.from_uci("b1d2")
+
+
+def test_bispo_com_fileira_de_origem_nao_e_uci():
+    # Bispos em a1 e a5 podem ir a c3: "B1c3" é o da fileira 1 (SAN), não a casa b1 (UCI).
+    b = chess.Board("4k3/8/8/B7/8/8/8/BN2K3 w - - 0 1")
+    assert interpretar(b, "B1c3") == chess.Move.from_uci("a1c3")
+    assert interpretar(b, "b1c3") == chess.Move.from_uci("b1c3")  # minúsculo: UCI (cavalo)
+
+
+def test_bxc8_e_promocao_do_peao_e_nao_o_bispo():
+    b = chess.Board("2r1k3/1P6/4B3/8/8/8/8/4K3 w - - 0 1")
+    assert interpretar(b, "bxc8") == chess.Move.from_uci("b7c8q")
+    assert interpretar(b, "Bxc8") == chess.Move.from_uci("e6c8")

@@ -6,7 +6,11 @@ import chess
 import chess.pgn
 
 from xadrez3d.core.partida import MotivoFim
+from xadrez3d.engine.niveis import parametros_do_nivel
 from xadrez3d.ui_terminal.jogo import JogoTerminal
+from xadrez3d.ui_terminal.sessao import Forca
+
+NIVEL_1 = Forca("fixo", 1, parametros_do_nivel(1))
 
 
 class Roteiro:
@@ -24,16 +28,16 @@ class Roteiro:
 def motor_roteirizado(*lances_uci: str):
     fila = [chess.Move.from_uci(u) for u in lances_uci]
 
-    def escolher(tabuleiro: chess.Board, nivel: int, rng: random.Random) -> chess.Move:
+    def escolher(tabuleiro: chess.Board, params, rng: random.Random, memoria) -> chess.Move:
         return fila.pop(0)
 
     return escolher
 
 
-def criar_jogo(tmp_path, entrada, escolher, cor=chess.WHITE, fen=None):
+def criar_jogo(tmp_path, entrada, escolher, cor=chess.WHITE, fen=None, **extra):
     saida: list[str] = []
     jogo = JogoTerminal(
-        nivel=1,
+        forca=NIVEL_1,
         cor_jogador=cor,
         pasta_partidas=tmp_path,
         entrada=entrada,
@@ -41,6 +45,7 @@ def criar_jogo(tmp_path, entrada, escolher, cor=chess.WHITE, fen=None):
         escolher=escolher,
         rng=random.Random(0),
         fen=fen,
+        **extra,
     )
     return jogo, saida
 
@@ -139,4 +144,60 @@ def test_partida_completa_contra_o_motor_de_verdade(tmp_path):
     entrada.jogo = jogo
     fim = jogo.rodar()
     assert fim is not None
+    assert jogo.caminho_pgn.exists()
+
+
+def test_ao_terminar_e_chamado_com_a_partida(tmp_path):
+    vistas = []
+
+    def ao_terminar(partida):
+        vistas.append(len(partida.lances))
+        return ["resumo da análise"]
+
+    jogo, saida = criar_jogo(
+        tmp_path, Roteiro("e4", "sair"), motor_roteirizado("e7e5"), ao_terminar=ao_terminar
+    )
+    jogo.rodar()
+    assert vistas == [2]
+    assert saida[-1] == "resumo da análise"
+
+
+def test_ao_terminar_nao_e_chamado_sem_lances(tmp_path):
+    jogo, _ = criar_jogo(
+        tmp_path, Roteiro("sair"), motor_roteirizado(), ao_terminar=lambda p: 1 / 0
+    )
+    jogo.rodar()
+
+
+def test_comando_estatisticas(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("estatísticas", "sair"),
+        motor_roteirizado(),
+        estatisticas=lambda: ["linha 1", "linha 2"],
+    )
+    jogo.rodar()
+    assert "linha 1" in saida and "linha 2" in saida
+
+
+def test_motor_recebe_parametros_e_memoria(tmp_path):
+    recebidos = []
+    memoria = object()
+
+    def escolher(tabuleiro, params, rng, mem):
+        recebidos.append((params, mem))
+        return next(iter(tabuleiro.legal_moves))
+
+    jogo, _ = criar_jogo(tmp_path, Roteiro("e4", "sair"), escolher, memoria=memoria)
+    jogo.rodar()
+    assert recebidos == [(NIVEL_1.parametros, memoria)]
+
+
+def test_ctrl_c_enquanto_a_ia_pensa_salva_a_partida(tmp_path):
+    def interrompe(*_):
+        raise KeyboardInterrupt
+
+    jogo, saida = criar_jogo(tmp_path, Roteiro("e4"), interrompe)
+    jogo.rodar()
+    assert "Partida encerrada pelo jogador." in saida
     assert jogo.caminho_pgn.exists()

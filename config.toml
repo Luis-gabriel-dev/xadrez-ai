@@ -5,7 +5,20 @@
 
 [stockfish]
 caminho = "tools/stockfish/stockfish.exe"
-profundidade = 15
+profundidade = 15  # profundidade da análise pós-partida
+
+[analise]
+# Perda mínima, em centipeões, para cada categoria de erro da IA.
+imprecisao = 50
+erro = 100
+erro_grave = 300
+
+[aprendizado]
+usar_memoria = true       # o motor evita erros já cometidos, em qualquer nível
+partidas_para_subir = 3   # partidas recentes que entram na taxa de erros graves
+max_graves_por_100 = 3.0  # sobe de nível quando a taxa (por 100 lances da IA) fica <= isto
+subir_ao_esgotar = true   # também sobe quando os ajustes do nível se esgotam
+limiar_padrao = 3         # erros do mesmo padrão que disparam um ajuste de parâmetros
 
 [ollama]
 # Usado a partir da Fase 3. Alternativa mais leve: "qwen2.5:7b-instruct".

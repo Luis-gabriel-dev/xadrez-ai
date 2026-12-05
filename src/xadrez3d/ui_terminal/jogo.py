@@ -12,14 +12,19 @@ import chess
 
 from xadrez3d.config import carregar_config
 from xadrez3d.core.partida import FimDeJogo, LanceIlegal, Partida
-from xadrez3d.engine.motor import escolher_lance
-from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS
+from xadrez3d.engine.motor import FonteDeErros, escolher_lance
+from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS, ParametrosForca
+from xadrez3d.memory.banco import Memoria
 from xadrez3d.ui_terminal.desenho import desenhar_tabuleiro
 from xadrez3d.ui_terminal.entrada import COMANDOS, Comando, EntradaInvalida, interpretar
+from xadrez3d.ui_terminal.sessao import Forca, Sessao
 
 Entrada = Callable[[str], str]
 Saida = Callable[[str], None]
-EscolherLance = Callable[[chess.Board, int, random.Random], chess.Move]
+EscolherLance = Callable[
+    [chess.Board, ParametrosForca, random.Random, FonteDeErros | None], chess.Move
+]
+AoTerminar = Callable[[Partida], list[str]]
 
 
 def _nome_cor(cor: chess.Color) -> str:
@@ -32,31 +37,41 @@ class JogoTerminal:
     def __init__(
         self,
         *,
-        nivel: int,
+        forca: Forca,
         cor_jogador: chess.Color,
         pasta_partidas: Path,
         entrada: Entrada = input,
         saida: Saida = print,
         rng: random.Random | None = None,
         escolher: EscolherLance = escolher_lance,
+        memoria: FonteDeErros | None = None,
+        ao_terminar: AoTerminar | None = None,
+        estatisticas: Callable[[], list[str]] | None = None,
         ascii: bool = False,
         fen: str | None = None,
     ) -> None:
-        self.nivel = nivel
+        self.forca = forca
         self.cor_jogador = cor_jogador
         self.pasta_partidas = pasta_partidas
         self.entrada = entrada
         self.saida = saida
         self.rng = rng or random.Random()
         self.escolher = escolher
+        self.memoria = memoria
+        self.ao_terminar = ao_terminar
+        self.estatisticas = estatisticas
         self.ascii = ascii
 
-        nome_ia = f"IA nível {nivel} ({NOMES_NIVEIS[nivel]})"
+        nome_ia = forca.descricao
         self.partida = Partida(
             fen,
             brancas="Jogador" if cor_jogador == chess.WHITE else nome_ia,
             pretas=nome_ia if cor_jogador == chess.WHITE else "Jogador",
-            cabecalhos={"NivelIA": str(nivel), "CorIA": _nome_cor(not cor_jogador)},
+            cabecalhos={
+                "NivelIA": str(forca.nivel),
+                "ModoIA": forca.modo,
+                "CorIA": _nome_cor(not cor_jogador),
+            },
         )
         self.caminho_pgn: Path | None = None
 
@@ -99,7 +114,7 @@ class JogoTerminal:
 
     def _vez_da_ia(self) -> None:
         self.saida("IA pensando...")
-        lance = self.escolher(self.partida.tabuleiro, self.nivel, self.rng)
+        lance = self.escolher(self.partida.tabuleiro, self.forca.parametros, self.rng, self.memoria)
         san = self.partida.fazer_lance(lance)
         self.saida(f"IA jogou {san}")
 
@@ -125,6 +140,10 @@ class JogoTerminal:
                 self._listar_lances()
             elif resultado.nome == "ajuda":
                 self._ajuda()
+            elif resultado.nome == "estatisticas":
+                linhas = self.estatisticas() if self.estatisticas else ["Sem memória ligada."]
+                for linha in linhas:
+                    self.saida(linha)
             return True
 
         try:
@@ -138,14 +157,18 @@ class JogoTerminal:
     def rodar(self) -> FimDeJogo | None:
         """Joga até o fim ou até o jogador sair. Salva o PGN e devolve como terminou."""
         self.saida(
-            f"Você joga de {_nome_cor(self.cor_jogador)} contra a "
-            f"IA nível {self.nivel} ({NOMES_NIVEIS[self.nivel]}). "
+            f"Você joga de {_nome_cor(self.cor_jogador)} contra a {self.forca.descricao}. "
             "Digite 'ajuda' para ver os comandos."
         )
         precisa_mostrar = True
         while not self.partida.terminou:
             if self.partida.vez != self.cor_jogador:
-                self._vez_da_ia()
+                try:
+                    self._vez_da_ia()
+                except KeyboardInterrupt:  # Ctrl+C enquanto a IA pensa: encerra e salva
+                    self.saida("")
+                    self.saida("Partida encerrada pelo jogador.")
+                    break
                 precisa_mostrar = True
                 continue
             if precisa_mostrar:
@@ -163,19 +186,34 @@ class JogoTerminal:
         if self.partida.lances:
             self.caminho_pgn = self.partida.salvar_pgn(self.pasta_partidas)
             self.saida(f"Partida salva em {self.caminho_pgn}")
+            if self.ao_terminar:
+                self.saida("Analisando os lances da IA com o Stockfish...")
+                for linha in self.ao_terminar(self.partida):
+                    self.saida(linha)
         return fim
 
 
 # ---------------------------------------------------------------------- linha de comando
 
 
-def _perguntar_nivel(entrada: Entrada, saida: Saida) -> int:
+def _ler_nivel(texto: str) -> int | None | bool:
+    """'1'..'5' -> nível; 'a' -> None (IA que aprende); inválido -> False."""
+    texto = texto.strip().lower()
+    if texto in ("a", "aprende"):
+        return None
+    if texto.isdigit() and int(texto) in NIVEIS:
+        return int(texto)
+    return False
+
+
+def _perguntar_nivel(entrada: Entrada, saida: Saida) -> int | None:
     saida("Níveis: " + ", ".join(f"{n} {NOMES_NIVEIS[n]}" for n in sorted(NIVEIS)))
+    saida("Ou A: IA que aprende (começa fraca e sobe de nível com o tempo).")
     while True:
-        texto = entrada("Escolha o nível da IA [1-5]: ").strip()
-        if texto.isdigit() and int(texto) in NIVEIS:
-            return int(texto)
-        saida("Digite um número de 1 a 5.")
+        nivel = _ler_nivel(entrada("Escolha o nível da IA [1-5 ou A]: "))
+        if nivel is not False:
+            return nivel
+        saida("Digite um número de 1 a 5, ou A.")
 
 
 def _perguntar_cor(entrada: Entrada, saida: Saida) -> chess.Color:
@@ -190,32 +228,49 @@ def _perguntar_cor(entrada: Entrada, saida: Saida) -> chess.Color:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Xadrez no terminal contra a IA.")
-    parser.add_argument("--nivel", type=int, choices=sorted(NIVEIS), help="nível da IA (1 a 5)")
+    parser.add_argument("--nivel", help="nível da IA: 1 a 5, ou A para a IA que aprende")
     parser.add_argument("--cor", choices=["brancas", "pretas"], help="sua cor")
     parser.add_argument("--ascii", action="store_true", help="peças em letras em vez de Unicode")
+    parser.add_argument(
+        "--estatisticas", action="store_true", help="mostra os erros da IA por partida e sai"
+    )
     args = parser.parse_args(argv)
+    nivel_arg = _ler_nivel(args.nivel) if args.nivel else False
+    if args.nivel and nivel_arg is False:
+        parser.error("--nivel deve ser de 1 a 5, ou A")
 
     # No Windows, a saída redirecionada pode não ser UTF-8; evita erro com as peças Unicode.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-    try:
-        nivel = args.nivel or _perguntar_nivel(input, print)
-        if args.cor:
-            cor = chess.WHITE if args.cor == "brancas" else chess.BLACK
-        else:
-            cor = _perguntar_cor(input, print)
-    except (EOFError, KeyboardInterrupt):
-        print()
-        return
-
     config = carregar_config()
-    JogoTerminal(
-        nivel=nivel,
-        cor_jogador=cor,
-        pasta_partidas=config.pasta_dados / "partidas",
-        ascii=args.ascii,
-    ).rodar()
+    with Memoria(config.caminho_banco) as memoria:
+        sessao = Sessao(config, memoria)
+        if args.estatisticas:
+            for linha in sessao.linhas_estatisticas():
+                print(linha)
+            return
+
+        try:
+            nivel = nivel_arg if args.nivel else _perguntar_nivel(input, print)
+            if args.cor:
+                cor = chess.WHITE if args.cor == "brancas" else chess.BLACK
+            else:
+                cor = _perguntar_cor(input, print)
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+
+        forca = sessao.forca(nivel)
+        JogoTerminal(
+            forca=forca,
+            cor_jogador=cor,
+            pasta_partidas=config.pasta_partidas,
+            memoria=sessao.memoria_para_motor,
+            ao_terminar=lambda p: sessao.ao_terminar(p, forca, not cor),
+            estatisticas=sessao.linhas_estatisticas,
+            ascii=args.ascii,
+        ).rodar()
 
 
 if __name__ == "__main__":

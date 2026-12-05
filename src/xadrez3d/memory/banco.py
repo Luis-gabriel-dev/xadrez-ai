@@ -1,0 +1,359 @@
+"""Memória da IA em SQLite: partidas, erros, estatísticas, lições e progressão.
+
+Todas as consultas são parametrizadas. Lances circulam como `chess.Move` e viram UCI
+só na hora de gravar. Use `Memoria(":memory:")` nos testes.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import chess
+
+CATEGORIAS = ("imprecisao", "erro", "erro_grave")
+
+# Cada item é uma migração; a posição na lista (a partir de 1) é a versão do banco.
+_MIGRACOES = [
+    """
+    CREATE TABLE partidas (
+        id INTEGER PRIMARY KEY,
+        data TEXT NOT NULL,
+        pgn TEXT NOT NULL,
+        resultado TEXT NOT NULL,
+        nivel INTEGER NOT NULL,
+        modo TEXT NOT NULL,          -- 'fixo' ou 'aprende'
+        cor_ia TEXT NOT NULL         -- 'brancas' ou 'pretas'
+    );
+    CREATE TABLE erros (
+        id INTEGER PRIMARY KEY,
+        partida_id INTEGER NOT NULL REFERENCES partidas(id),  -- primeira vez que apareceu
+        chave_posicao TEXT NOT NULL,
+        fen TEXT NOT NULL,
+        lance_jogado TEXT NOT NULL,
+        melhor_lance TEXT,
+        perda_cp INTEGER NOT NULL,
+        categoria TEXT NOT NULL,
+        tipo TEXT NOT NULL,
+        vezes_visto INTEGER NOT NULL DEFAULT 1,
+        UNIQUE (chave_posicao, lance_jogado)
+    );
+    CREATE INDEX idx_erros_chave ON erros(chave_posicao);
+    CREATE TABLE ocorrencias (
+        erro_id INTEGER NOT NULL REFERENCES erros(id),
+        partida_id INTEGER NOT NULL REFERENCES partidas(id),
+        perda_cp INTEGER NOT NULL,
+        categoria TEXT NOT NULL,
+        tipo TEXT NOT NULL
+    );
+    CREATE INDEX idx_ocorrencias_partida ON ocorrencias(partida_id);
+    CREATE TABLE licoes (
+        id INTEGER PRIMARY KEY,
+        tipo TEXT NOT NULL,
+        texto TEXT NOT NULL,
+        exemplos TEXT NOT NULL,      -- JSON com ids de erros
+        criada_em TEXT NOT NULL
+    );
+    CREATE TABLE estatisticas (
+        partida_id INTEGER PRIMARY KEY REFERENCES partidas(id),
+        lances_ia INTEGER NOT NULL,
+        erros_graves INTEGER NOT NULL,
+        erros_graves_repetidos INTEGER NOT NULL,
+        perda_media_cp REAL NOT NULL
+    );
+    CREATE TABLE progressao (
+        id INTEGER PRIMARY KEY,
+        criada_em TEXT NOT NULL,
+        partida_id INTEGER REFERENCES partidas(id),  -- última partida considerada
+        nivel INTEGER NOT NULL,
+        ajustes TEXT NOT NULL,       -- JSON
+        motivo TEXT NOT NULL
+    );
+    """,
+]
+
+
+def _agora() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _cor_texto(cor: chess.Color) -> str:
+    return "brancas" if cor == chess.WHITE else "pretas"
+
+
+@dataclass(frozen=True)
+class RegistroErro:
+    """Um erro encontrado pela análise, pronto para ser gravado."""
+
+    chave_posicao: str
+    fen: str
+    lance_jogado: chess.Move
+    melhor_lance: chess.Move | None
+    perda_cp: int
+    categoria: str
+    tipo: str
+
+
+@dataclass(frozen=True)
+class ErroMemorizado:
+    """Um erro guardado, como o motor o consulta."""
+
+    lance: chess.Move
+    melhor_lance: chess.Move | None
+    perda_cp: int
+    categoria: str
+    tipo: str
+    vezes_visto: int
+
+    @property
+    def grave(self) -> bool:
+        return self.categoria == "erro_grave"
+
+
+@dataclass(frozen=True)
+class EstatisticaPartida:
+    partida_id: int
+    data: str
+    nivel: int
+    modo: str
+    cor_ia: str
+    resultado: str
+    lances_ia: int
+    erros_graves: int
+    erros_graves_repetidos: int
+    perda_media_cp: float
+
+
+@dataclass(frozen=True)
+class EstadoProgressao:
+    nivel: int
+    ajustes: dict[str, Any] = field(default_factory=dict)
+    partida_id: int | None = None
+    motivo: str = ""
+    criada_em: str = ""
+
+
+@dataclass(frozen=True)
+class ErrosDaPartida:
+    partida_id: int
+    erros: list[tuple[str, str]]  # (tipo, categoria) de cada ocorrência
+    lances_ia: int = 0
+
+    @property
+    def graves(self) -> int:
+        return sum(cat == "erro_grave" for _, cat in self.erros)
+
+
+class Memoria:
+    def __init__(self, caminho: str | Path) -> None:
+        if str(caminho) != ":memory:":
+            Path(caminho).parent.mkdir(parents=True, exist_ok=True)
+        self._con = sqlite3.connect(str(caminho))
+        self._con.row_factory = sqlite3.Row
+        self._con.execute("PRAGMA foreign_keys = ON")
+        self.migrar()
+
+    # ------------------------------------------------------------------ ciclo de vida
+
+    def migrar(self) -> None:
+        versao = self._con.execute("PRAGMA user_version").fetchone()[0]
+        for numero, sql in enumerate(_MIGRACOES[versao:], start=versao + 1):
+            with self._con:
+                self._con.executescript(sql)
+                self._con.execute(f"PRAGMA user_version = {numero}")  # inteiro nosso
+
+    @property
+    def versao(self) -> int:
+        return self._con.execute("PRAGMA user_version").fetchone()[0]
+
+    def fechar(self) -> None:
+        self._con.close()
+
+    def __enter__(self) -> Memoria:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.fechar()
+
+    # ------------------------------------------------------------------ partidas
+
+    def registrar_partida(
+        self,
+        *,
+        pgn: str,
+        resultado: str,
+        nivel: int,
+        modo: str,
+        cor_ia: chess.Color,
+        data: str | None = None,
+    ) -> int:
+        with self._con:
+            cur = self._con.execute(
+                "INSERT INTO partidas (data, pgn, resultado, nivel, modo, cor_ia)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (data or _agora(), pgn, resultado, nivel, modo, _cor_texto(cor_ia)),
+            )
+        return int(cur.lastrowid)
+
+    def total_partidas(self) -> int:
+        return self._con.execute("SELECT COUNT(*) FROM partidas").fetchone()[0]
+
+    # ------------------------------------------------------------------ erros
+
+    def registrar_erro(self, partida_id: int, erro: RegistroErro) -> bool:
+        """Grava o erro. Devolve True se é novo, False se a mesma posição + lance já existia.
+
+        Se já existia, soma 1 em `vezes_visto` e guarda a maior perda vista.
+        """
+        if erro.categoria not in CATEGORIAS:
+            raise ValueError(f"categoria inválida: {erro.categoria}")
+        lance = erro.lance_jogado.uci()
+        melhor = erro.melhor_lance.uci() if erro.melhor_lance else None
+        with self._con:
+            linha = self._con.execute(
+                "SELECT id, perda_cp FROM erros WHERE chave_posicao = ? AND lance_jogado = ?",
+                (erro.chave_posicao, lance),
+            ).fetchone()
+            if linha is None:
+                cur = self._con.execute(
+                    "INSERT INTO erros (partida_id, chave_posicao, fen, lance_jogado,"
+                    " melhor_lance, perda_cp, categoria, tipo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        partida_id,
+                        erro.chave_posicao,
+                        erro.fen,
+                        lance,
+                        melhor,
+                        erro.perda_cp,
+                        erro.categoria,
+                        erro.tipo,
+                    ),
+                )
+                erro_id, novo = cur.lastrowid, True
+            else:
+                erro_id, novo = linha["id"], False
+                self._con.execute(
+                    "UPDATE erros SET vezes_visto = vezes_visto + 1 WHERE id = ?", (erro_id,)
+                )
+                if erro.perda_cp > linha["perda_cp"]:
+                    self._con.execute(
+                        "UPDATE erros SET perda_cp = ?, categoria = ?, tipo = ?, melhor_lance = ?"
+                        " WHERE id = ?",
+                        (erro.perda_cp, erro.categoria, erro.tipo, melhor, erro_id),
+                    )
+            self._con.execute(
+                "INSERT INTO ocorrencias (erro_id, partida_id, perda_cp, categoria, tipo)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (erro_id, partida_id, erro.perda_cp, erro.categoria, erro.tipo),
+            )
+        return novo
+
+    def erros_na_posicao(self, chave: str) -> list[ErroMemorizado]:
+        linhas = self._con.execute(
+            "SELECT lance_jogado, melhor_lance, perda_cp, categoria, tipo, vezes_visto"
+            " FROM erros WHERE chave_posicao = ? ORDER BY perda_cp DESC",
+            (chave,),
+        ).fetchall()
+        return [
+            ErroMemorizado(
+                lance=chess.Move.from_uci(r["lance_jogado"]),
+                melhor_lance=chess.Move.from_uci(r["melhor_lance"]) if r["melhor_lance"] else None,
+                perda_cp=r["perda_cp"],
+                categoria=r["categoria"],
+                tipo=r["tipo"],
+                vezes_visto=r["vezes_visto"],
+            )
+            for r in linhas
+        ]
+
+    def total_erros(self) -> int:
+        return self._con.execute("SELECT COUNT(*) FROM erros").fetchone()[0]
+
+    def erros_por_partida(self, *, modo: str, depois_de: int = 0) -> list[ErrosDaPartida]:
+        """Para cada partida do `modo` com id > `depois_de` (e já analisada), seus erros."""
+        partidas = self._con.execute(
+            "SELECT p.id, e.lances_ia FROM partidas p JOIN estatisticas e ON e.partida_id = p.id"
+            " WHERE p.modo = ? AND p.id > ? ORDER BY p.id",
+            (modo, depois_de),
+        ).fetchall()
+        resultado = []
+        for pid, lances_ia in partidas:
+            erros = self._con.execute(
+                "SELECT tipo, categoria FROM ocorrencias WHERE partida_id = ?", (pid,)
+            ).fetchall()
+            resultado.append(
+                ErrosDaPartida(pid, [(r["tipo"], r["categoria"]) for r in erros], lances_ia)
+            )
+        return resultado
+
+    # ------------------------------------------------------------------ estatísticas
+
+    def registrar_estatisticas(
+        self,
+        partida_id: int,
+        *,
+        lances_ia: int,
+        erros_graves: int,
+        erros_graves_repetidos: int,
+        perda_media_cp: float,
+    ) -> None:
+        with self._con:
+            self._con.execute(
+                "INSERT OR REPLACE INTO estatisticas (partida_id, lances_ia, erros_graves,"
+                " erros_graves_repetidos, perda_media_cp) VALUES (?, ?, ?, ?, ?)",
+                (partida_id, lances_ia, erros_graves, erros_graves_repetidos, perda_media_cp),
+            )
+
+    def estatisticas(self) -> list[EstatisticaPartida]:
+        linhas = self._con.execute(
+            "SELECT p.id, p.data, p.nivel, p.modo, p.cor_ia, p.resultado, e.lances_ia,"
+            " e.erros_graves, e.erros_graves_repetidos, e.perda_media_cp"
+            " FROM partidas p JOIN estatisticas e ON e.partida_id = p.id ORDER BY p.id"
+        ).fetchall()
+        return [EstatisticaPartida(*tuple(r)) for r in linhas]
+
+    # ------------------------------------------------------------------ progressão
+
+    def progressao_atual(self) -> EstadoProgressao | None:
+        r = self._con.execute(
+            "SELECT nivel, ajustes, partida_id, motivo, criada_em FROM progressao"
+            " ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if r is None:
+            return None
+        return EstadoProgressao(
+            nivel=r["nivel"],
+            ajustes=json.loads(r["ajustes"]),
+            partida_id=r["partida_id"],
+            motivo=r["motivo"],
+            criada_em=r["criada_em"],
+        )
+
+    def registrar_progressao(
+        self, *, nivel: int, ajustes: dict[str, Any], motivo: str, partida_id: int | None
+    ) -> None:
+        with self._con:
+            self._con.execute(
+                "INSERT INTO progressao (criada_em, partida_id, nivel, ajustes, motivo)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (_agora(), partida_id, nivel, json.dumps(ajustes, sort_keys=True), motivo),
+            )
+
+    def historico_progressao(self) -> list[EstadoProgressao]:
+        linhas = self._con.execute(
+            "SELECT nivel, ajustes, partida_id, motivo, criada_em FROM progressao ORDER BY id"
+        ).fetchall()
+        return [
+            EstadoProgressao(
+                nivel=r["nivel"],
+                ajustes=json.loads(r["ajustes"]),
+                partida_id=r["partida_id"],
+                motivo=r["motivo"],
+                criada_em=r["criada_em"],
+            )
+            for r in linhas
+        ]

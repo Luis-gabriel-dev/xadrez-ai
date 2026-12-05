@@ -28,10 +28,43 @@ class ConfigOllama:
 
 
 @dataclass(frozen=True)
+class ConfigAnalise:
+    """Perda mínima (centipeões) para cada categoria de erro."""
+
+    imprecisao: int = 50
+    erro: int = 100
+    erro_grave: int = 300
+
+
+@dataclass(frozen=True)
+class ConfigAprendizado:
+    usar_memoria: bool = True
+    """Se o motor consulta a memória de erros (em qualquer nível)."""
+    partidas_para_subir: int = 3
+    """Quantas partidas recentes entram na taxa de erros graves que decide a subida."""
+    max_graves_por_100: float = 3.0
+    """Taxa máxima de erros graves por 100 lances da IA para ela subir de nível."""
+    subir_ao_esgotar: bool = True
+    """Sobe de nível quando os erros pedem ajuste e os ajustes do nível já estão no máximo."""
+    limiar_padrao: int = 3
+    """Quantos erros do mesmo padrão disparam um ajuste de parâmetros."""
+
+
+@dataclass(frozen=True)
 class Config:
     stockfish: ConfigStockfish
     ollama: ConfigOllama
     pasta_dados: Path
+    analise: ConfigAnalise = ConfigAnalise()
+    aprendizado: ConfigAprendizado = ConfigAprendizado()
+
+    @property
+    def caminho_banco(self) -> Path:
+        return self.pasta_dados / "xadrez.db"
+
+    @property
+    def pasta_partidas(self) -> Path:
+        return self.pasta_dados / "partidas"
 
 
 def _mesclar(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
@@ -62,6 +95,7 @@ def carregar_config(raiz: Path | None = None) -> Config:
             dados = _mesclar(dados, tomllib.load(f))
 
     sf, ol = dados["stockfish"], dados["ollama"]
+    an, ap = dados.get("analise", {}), dados.get("aprendizado", {})
     return Config(
         stockfish=ConfigStockfish(
             caminho=_resolver(raiz, sf["caminho"]),
@@ -73,4 +107,12 @@ def carregar_config(raiz: Path | None = None) -> Config:
             timeout_s=float(ol["timeout_s"]),
         ),
         pasta_dados=_resolver(raiz, dados["dados"]["pasta"]),
+        analise=ConfigAnalise(**{k: int(v) for k, v in an.items()}),
+        aprendizado=ConfigAprendizado(
+            usar_memoria=bool(ap.get("usar_memoria", True)),
+            partidas_para_subir=int(ap.get("partidas_para_subir", 3)),
+            max_graves_por_100=float(ap.get("max_graves_por_100", 3.0)),
+            subir_ao_esgotar=bool(ap.get("subir_ao_esgotar", True)),
+            limiar_padrao=int(ap.get("limiar_padrao", 3)),
+        ),
     )

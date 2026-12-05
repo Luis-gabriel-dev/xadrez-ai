@@ -3,19 +3,32 @@
 É a única função que decide os lances da IA. A força vem só dos parâmetros
 (`ParametrosForca`). O ruído e a aleatoriedade usam um `random.Random` injetável,
 para os testes serem reproduzíveis.
+
+Com uma memória de erros, antes de buscar o motor consulta os erros já cometidos
+naquela posição: erro grave conhecido é descartado (a menos que não sobre nada) e
+os outros erros recebem uma penalidade igual à perda medida pelo Stockfish.
 """
 
 from __future__ import annotations
 
 import logging
 import random
+from typing import Protocol
 
 import chess
 
 from xadrez3d.engine.busca import buscar
 from xadrez3d.engine.niveis import ParametrosForca, parametros_do_nivel
+from xadrez3d.memory.banco import ErroMemorizado
+from xadrez3d.memory.chave import chave_posicao
 
 log = logging.getLogger(__name__)
+
+
+class FonteDeErros(Protocol):
+    """O que o motor precisa da memória (a classe `Memoria` atende)."""
+
+    def erros_na_posicao(self, chave: str) -> list[ErroMemorizado]: ...
 
 
 def _mate_em_1(b: chess.Board, lances: list[chess.Move]) -> chess.Move | None:
@@ -28,14 +41,39 @@ def _mate_em_1(b: chess.Board, lances: list[chess.Move]) -> chess.Move | None:
     return None
 
 
+def filtrar_pela_memoria(
+    tabuleiro: chess.Board, lances: list[chess.Move], memoria: FonteDeErros
+) -> tuple[list[chess.Move], dict[chess.Move, int]]:
+    """Devolve (lances permitidos, penalidade em centipeões por lance)."""
+    erros = memoria.erros_na_posicao(chave_posicao(tabuleiro))
+    if not erros:
+        return lances, {}
+
+    graves = {e.lance for e in erros if e.grave}
+    permitidos = [m for m in lances if m not in graves]
+    if not permitidos:
+        log.info("todos os lances são erros graves conhecidos; nenhum foi descartado")
+        permitidos = lances
+    else:
+        for m in graves & set(lances):
+            log.info("descartado %s: erro grave já cometido nesta posição", m.uci())
+
+    penalidades = {e.lance: e.perda_cp for e in erros if e.lance in permitidos and e.perda_cp > 0}
+    for m, p in penalidades.items():
+        log.info("penalidade de %d cp em %s: erro já cometido nesta posição", p, m.uci())
+    return permitidos, penalidades
+
+
 def escolher_lance(
     tabuleiro: chess.Board,
     nivel: int | ParametrosForca,
     rng: random.Random | None = None,
+    memoria: FonteDeErros | None = None,
 ) -> chess.Move:
     """Escolhe o lance da IA para quem tem a vez em `tabuleiro`. Não altera o tabuleiro.
 
     `nivel` é um número de 1 a 5 ou um `ParametrosForca` personalizado.
+    `memoria`, se dada, faz o motor evitar erros que já cometeu nesta posição.
     """
     params = nivel if isinstance(nivel, ParametrosForca) else parametros_do_nivel(nivel)
     rng = rng or random.Random()
@@ -53,18 +91,28 @@ def escolher_lance(
         log.debug("mate em 1: %s", mate.uci())
         return mate
 
+    penalidades: dict[chess.Move, int] = {}
+    if memoria is not None:
+        lances, penalidades = filtrar_pela_memoria(b, lances, memoria)
+        if len(lances) == 1:
+            return lances[0]
+
+    # O lance aleatório também respeita a memória: não sorteia um erro grave conhecido.
     if params.chance_aleatorio > 0 and rng.random() < params.chance_aleatorio:
         lance = rng.choice(lances)
         log.debug("lance aleatório: %s", lance.uci())
         return lance
 
+    # Lances a até 3 desvios do ruído, ou até a maior penalidade, precisam de nota exata
+    # para a comparação final ser justa.
+    margem = max(int(3 * params.ruido_cp), max(penalidades.values(), default=0))
     resultado = buscar(
         b,
         params.profundidade,
         profundidade_quiescencia=params.profundidade_quiescencia,
         limite_tempo_s=params.limite_tempo_s,
-        # Com ruído, os lances a até 3 desvios do melhor precisam de nota exata.
-        margem_cp=int(3 * params.ruido_cp),
+        margem_cp=margem,
+        lances=lances,
     )
     log.debug(
         "busca: melhor=%s nota=%d prof=%d nós=%d tempo=%.2fs",
@@ -75,10 +123,21 @@ def escolher_lance(
         resultado.tempo_s,
     )
 
-    if params.ruido_cp <= 0:
+    if params.ruido_cp <= 0 and not penalidades:
         return resultado.melhor
 
-    com_ruido = {m: n + rng.gauss(0, params.ruido_cp) for m, n in resultado.notas.items()}
-    lance = max(com_ruido, key=com_ruido.__getitem__)
-    log.debug("com ruído: %s (sem ruído seria %s)", lance.uci(), resultado.melhor.uci())
+    # Só os lances dentro da margem têm nota exata; os outros têm apenas um limite superior
+    # (podem ser muito piores) e por isso ficam fora do sorteio. Como a margem cobre a maior
+    # penalidade, nenhum deles poderia vencer o melhor lance mesmo com nota exata.
+    piso = resultado.nota - margem
+    notas = {
+        m: n - penalidades.get(m, 0) + (rng.gauss(0, params.ruido_cp) if params.ruido_cp else 0)
+        for m, n in resultado.notas.items()
+        if n >= piso
+    }
+    lance = max(notas, key=notas.__getitem__)
+    if lance != resultado.melhor:
+        log.debug(
+            "escolhido %s (sem ruído/penalidade seria %s)", lance.uci(), resultado.melhor.uci()
+        )
     return lance
