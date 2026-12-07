@@ -201,3 +201,106 @@ def test_ctrl_c_enquanto_a_ia_pensa_salva_a_partida(tmp_path):
     jogo.rodar()
     assert "Partida encerrada pelo jogador." in saida
     assert jogo.caminho_pgn.exists()
+
+
+# ---------------------------------------------------------------------- Fase 3: tutor
+
+
+def test_falas_da_ia_no_inicio_e_depois_do_lance(tmp_path):
+    vistos = []
+
+    def comentar(antes, lance):
+        vistos.append((antes.fen(), lance.uci()))
+        return "Dessa vez não caio!"
+
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("e4", "sair"),
+        motor_roteirizado("e7e5"),
+        comentar_inicio=lambda: "Olá! Estou treinando.",
+        comentar_lance_ia=comentar,
+    )
+    jogo.rodar()
+    assert 'IA: "Olá! Estou treinando."' in saida
+    assert saida.index("IA jogou e5") + 1 == saida.index('IA: "Dessa vez não caio!"')
+    b = chess.Board()
+    b.push_san("e4")
+    assert vistos == [(b.fen(), "e7e5")]
+
+
+def test_sem_fala_nao_imprime_nada(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("e4", "sair"),
+        motor_roteirizado("e7e5"),
+        comentar_inicio=lambda: None,
+        comentar_lance_ia=lambda antes, lance: None,
+    )
+    jogo.rodar()
+    assert not any(linha.startswith("IA: ") for linha in saida)
+
+
+def test_oferece_o_resumo_depois_da_analise(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("e4", "sair", ""),  # Enter = sim
+        motor_roteirizado("e7e5"),
+        ao_terminar=lambda p: ["análise"],
+        resumir=lambda: ["linha do resumo"],
+    )
+    jogo.rodar()
+    assert saida[-1] == "linha do resumo"
+
+
+def test_resumo_recusado_ou_indisponivel(tmp_path):
+    chamadas = []
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("e4", "sair", "n"),
+        motor_roteirizado("e7e5"),
+        ao_terminar=lambda p: ["análise"],
+        resumir=lambda: chamadas.append(1) or ["x"],
+    )
+    jogo.rodar()
+    assert chamadas == [] and saida[-1] == "análise"
+
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("e4", "sair", "s"),
+        motor_roteirizado("e7e5"),
+        ao_terminar=lambda p: ["análise"],
+        resumir=lambda: None,
+    )
+    jogo.rodar()
+    assert saida[-1] == "Sem resumo: a partida não foi analisada."
+
+
+def test_sem_analise_nao_pergunta_do_resumo(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("e4", "sair"),
+        motor_roteirizado("e7e5"),
+        ao_terminar=lambda p: [],
+        resumir=lambda: ["nunca"],
+    )
+    jogo.rodar()  # se perguntasse, o roteiro acabaria (EOF) e nada quebraria, mas não pergunta
+    assert "nunca" not in saida
+
+
+def test_main_resumo_e_estatisticas(tmp_path, monkeypatch, capsys):
+    from dataclasses import replace
+
+    from xadrez3d import config as modulo_config
+    from xadrez3d.tutor import Tutor
+    from xadrez3d.ui_terminal import jogo as modulo_jogo
+
+    config = replace(modulo_config.carregar_config(), pasta_dados=tmp_path)
+    monkeypatch.setattr(modulo_jogo, "carregar_config", lambda: config)
+    # Sem Ollama nos testes: o tutor usa um cliente que nunca responde.
+    monkeypatch.setattr(modulo_jogo, "tutor_da_config", lambda c: Tutor(None))
+    modulo_jogo.main(["--resumo"])
+    assert "Nenhuma partida analisada ainda." in capsys.readouterr().out
+    modulo_jogo.main(["--resumo", "3"])
+    assert "A partida 3 não existe" in capsys.readouterr().out
+    modulo_jogo.main(["--estatisticas"])
+    assert "Nenhuma partida analisada ainda." in capsys.readouterr().out

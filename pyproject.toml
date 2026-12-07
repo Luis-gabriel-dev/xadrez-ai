@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "chess>=1.11,<2",  # a busca usa Board._transposition_key (API interna)
+    "ollama>=0.4,<1",
 ]
 
 [project.scripts]
@@ -24,6 +25,9 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"xadrez3d.tutor" = ["prompts/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

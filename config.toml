@@ -21,10 +21,22 @@ subir_ao_esgotar = true   # também sobe quando os ajustes do nível se esgotam
 limiar_padrao = 3         # erros do mesmo padrão que disparam um ajuste de parâmetros
 
 [ollama]
-# Usado a partir da Fase 3. Alternativa mais leve: "qwen2.5:7b-instruct".
-modelo = "qwen2.5:14b"
-temperatura = 0.3
+# Tutor (Fase 3). Foi o modelo mais fiel aos fatos nos testes (ver docs/PLANO.md, Fase 3).
+# Alternativas instaladas: "qwen2.5:7b-instruct" e "qwen2.5:14b" (este precisa de um
+# arquivo de paginação maior no Windows para carregar).
+# Se o Ollama não estiver rodando, o jogo continua, só sem os textos.
+modelo = "qwen3:4b-instruct"
+host = ""          # vazio = padrão do Ollama (http://localhost:11434)
+temperatura = 0.3  # explicações, resumo e lições
 timeout_s = 30
+
+[tutor]
+personalidade = true             # comentários curtos da IA durante a partida
+temperatura_personalidade = 0.5
+timeout_personalidade_s = 10     # o comentário não pode segurar a partida
+max_comentarios = 3              # por partida
+erros_por_licao = 3              # erros do mesmo tipo, ainda sem lição, para escrever uma
+momentos_resumo = 3              # momentos decisivos no resumo pós-partida
 
 [dados]
 pasta = "data"

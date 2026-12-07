@@ -164,3 +164,21 @@ def test_partida_que_comeca_de_fen():
     [a] = analisar_lances_ia(b, chess.WHITE, av)
     assert a.categoria == "erro_grave"
     assert a.tipo == "peca_pendurada"
+
+
+def test_analisar_partida_inclui_as_duas_cores_com_notas_e_resposta():
+    from xadrez3d.analysis.analisador import analisar_partida
+
+    # A IA (pretas) erra com 2...g5?? e o jogador (brancas) não vê o mate: 3.Nf3?.
+    b = partida("e4", "f6", "d4", "g5", "Nf3")
+    av = AvaliadorFalso()
+    av.definir(partida("e4", "f6", "d4"), 150, "e7e6")
+    av.definir(partida("e4", "f6", "d4", "g5"), MATE_CP - 1, "d1h5")
+    av.definir(partida("e4", "f6", "d4", "g5", "Nf3"), 200, "e7e5")
+    lances = analisar_partida(b, av)
+    assert [a.cor for a in lances] == [chess.WHITE, chess.BLACK] * 2 + [chess.WHITE]
+    g5, nf3 = lances[3], lances[4]
+    assert (g5.nota_antes, g5.nota_depois) == (-150, -(MATE_CP - 1))
+    assert g5.resposta == M("d1h5") and g5.categoria == "erro_grave"
+    assert nf3.cor == chess.WHITE and nf3.tipo == "mate_nao_visto"
+    assert nf3.melhor_lance == M("d1h5") and nf3.resposta == M("e7e5")

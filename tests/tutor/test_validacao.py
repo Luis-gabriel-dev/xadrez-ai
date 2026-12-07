@@ -1,0 +1,85 @@
+import pytest
+
+from xadrez3d.tutor.validacao import (
+    casas_citadas,
+    cortar,
+    lances_citados,
+    limpar,
+    problema,
+    validar,
+)
+
+LANCES = {"Bc4", "dxc4", "Qh4#", "O-O"}
+CASAS = {"f1", "c4", "d5"}
+
+
+def test_acha_lances_em_varios_formatos():
+    texto = "Depois de Bc4, dxc4 ganha. Era melhor O-O ou 0-0-0, e e8=Q no fim. Nf3+ e Qh4#."
+    assert lances_citados(texto) == ["Bc4", "dxc4", "O-O", "O-O-O", "e8=Q", "Nf3", "Qh4"]
+
+
+def test_casas_soltas_nao_contam_os_lances():
+    assert casas_citadas("O bispo em c4 (Bc4) e o peão de d5.") == ["c4", "d5"]
+
+
+def test_aceita_o_que_esta_nos_fatos():
+    texto = "O bispo foi para c4 com Bc4 e o peão de d5 captura com dxc4. Qh4# era o mate."
+    assert problema(texto, LANCES, CASAS) is None
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "O melhor era Nf3.",  # lance inventado
+        "Jogue Cf3 da próxima vez.",  # notação em português
+        "Era melhor Bb5.",  # lance de peça fora dos fatos
+        "O peão em e4 estava fraco.",  # casa fora dos fatos
+        "Era melhor O-O-O.",
+    ],
+)
+def test_recusa_lance_ou_casa_fora_dos_fatos(texto):
+    assert problema(texto, LANCES, CASAS) is not None
+
+
+def test_recusa_texto_em_chines_e_vazio():
+    assert problema("O bispo foi para c4 这是错误的", LANCES, CASAS) == "resposta fora do português"
+    assert problema("   ", LANCES, CASAS) == "resposta vazia"
+
+
+def test_limpar_tira_markdown_e_aspas():
+    assert limpar('"**Atenção:** o bispo\n- ficou solto."') == "Atenção: o bispo ficou solto."
+    assert limpar("## Título\nTexto.") == "Título Texto."
+
+
+def test_limpar_mantem_o_simbolo_de_mate():
+    assert limpar("Depois veio Qh4#.") == "Depois veio Qh4#."
+
+
+def test_cortar_no_fim_da_frase():
+    texto = "Primeira frase. Segunda frase! Terceira frase? Quarta."
+    assert cortar(texto, 2, 500) == "Primeira frase. Segunda frase!"
+    assert cortar(texto, 9, 20) == "Primeira frase."
+
+
+def test_cortar_frase_unica_longa_corta_na_palavra():
+    assert cortar("palavra " * 30, 3, 30).endswith("…")
+    assert len(cortar("palavra " * 30, 3, 30)) <= 31
+
+
+def test_validar_devolve_texto_limpo_ou_none():
+    assert validar(None) is None
+    assert validar("Bc4 foi um erro.", lances=LANCES, casas=CASAS) == "Bc4 foi um erro."
+    assert validar("Nf3 era melhor.", lances=LANCES, casas=CASAS) is None
+
+
+def test_afirmacao_proibida():
+    from xadrez3d.tutor.validacao import FALA_DE_MATERIAL
+
+    for texto in ("A IA perdeu material.", "Isso custou material à IA.", "Você ganha material."):
+        assert problema(texto, LANCES, CASAS, [FALA_DE_MATERIAL]) is not None
+    assert problema("A posição piorou.", LANCES, CASAS, [FALA_DE_MATERIAL]) is None
+    assert problema("A IA perdeu material.", LANCES, CASAS) is None  # sem proibição
+
+
+def test_limpar_poe_maiuscula_no_inicio():
+    assert limpar("a IA jogou Bc4.") == "A IA jogou Bc4."

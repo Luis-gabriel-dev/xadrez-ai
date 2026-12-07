@@ -44,7 +44,7 @@ class Limiares:
 
 @dataclass(frozen=True)
 class LanceAnalisado:
-    """Um lance da IA, com a perda calculada. `categoria` é None quando o lance foi bom."""
+    """Um lance analisado, com a perda calculada. `categoria` é None quando o lance foi bom."""
 
     meio_lance: int
     """Índice do lance na partida (0 = primeiro lance)."""
@@ -55,6 +55,14 @@ class LanceAnalisado:
     perda_cp: int
     categoria: str | None
     tipo: str | None
+    cor: chess.Color = chess.WHITE
+    """Quem jogou o lance."""
+    nota_antes: int = 0
+    """Nota da posição antes do lance, do ponto de vista de quem jogou (sem limite)."""
+    nota_depois: int = 0
+    """Nota da posição depois do lance, do ponto de vista de quem jogou (sem limite)."""
+    resposta: chess.Move | None = None
+    """Melhor resposta do adversário depois do lance (do Stockfish)."""
 
 
 def _limitar(nota: int) -> int:
@@ -121,10 +129,20 @@ def analisar_lances_ia(
     avaliador: Avaliador,
     limiares: Limiares | None = None,
 ) -> list[LanceAnalisado]:
-    """Analisa todos os lances de `cor_ia` em `partida` (um tabuleiro com o histórico).
+    """Analisa só os lances de `cor_ia` em `partida` (um tabuleiro com o histórico)."""
+    return analisar_partida(partida, avaliador, limiares, cores=(cor_ia,))
 
-    Cada posição é avaliada uma vez só: a nota depois de um lance da IA é a mesma
-    posição "antes" do lance seguinte do adversário.
+
+def analisar_partida(
+    partida: chess.Board,
+    avaliador: Avaliador,
+    limiares: Limiares | None = None,
+    cores: tuple[chess.Color, ...] = (chess.WHITE, chess.BLACK),
+) -> list[LanceAnalisado]:
+    """Analisa os lances das `cores` pedidas em `partida` (um tabuleiro com o histórico).
+
+    Cada posição é avaliada uma vez só: a nota depois de um lance é a mesma posição
+    "antes" do lance seguinte.
     """
     limiares = limiares or Limiares()
     b = partida.root()
@@ -138,7 +156,8 @@ def analisar_lances_ia(
 
     resultado: list[LanceAnalisado] = []
     for i, lance in enumerate(lances):
-        if b.turn != cor_ia:
+        cor = b.turn
+        if cor not in cores:
             b.push(lance)
             continue
         antes = avaliar(i, b)
@@ -147,7 +166,7 @@ def analisar_lances_ia(
         b.push(lance)
         depois = avaliar(i + 1, b)
 
-        perda = calcular_perda(lance, antes, depois, cor_ia)
+        perda = calcular_perda(lance, antes, depois, cor)
         categoria = limiares.categoria(perda)
         tipo = tipo_do_erro(tabuleiro_antes, lance, antes, depois) if categoria else None
         resultado.append(
@@ -160,6 +179,10 @@ def analisar_lances_ia(
                 perda_cp=perda,
                 categoria=categoria,
                 tipo=tipo,
+                cor=cor,
+                nota_antes=antes.nota(cor),
+                nota_depois=depois.nota(cor),
+                resposta=depois.melhor_lance,
             )
         )
     return resultado

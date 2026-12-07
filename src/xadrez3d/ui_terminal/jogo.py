@@ -17,7 +17,7 @@ from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS, ParametrosForca
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.ui_terminal.desenho import desenhar_tabuleiro
 from xadrez3d.ui_terminal.entrada import COMANDOS, Comando, EntradaInvalida, interpretar
-from xadrez3d.ui_terminal.sessao import Forca, Sessao
+from xadrez3d.ui_terminal.sessao import Forca, Sessao, tutor_da_config
 
 Entrada = Callable[[str], str]
 Saida = Callable[[str], None]
@@ -25,6 +25,7 @@ EscolherLance = Callable[
     [chess.Board, ParametrosForca, random.Random, FonteDeErros | None], chess.Move
 ]
 AoTerminar = Callable[[Partida], list[str]]
+ComentarLance = Callable[[chess.Board, chess.Move], str | None]
 
 
 def _nome_cor(cor: chess.Color) -> str:
@@ -47,9 +48,14 @@ class JogoTerminal:
         memoria: FonteDeErros | None = None,
         ao_terminar: AoTerminar | None = None,
         estatisticas: Callable[[], list[str]] | None = None,
+        comentar_inicio: Callable[[], str | None] | None = None,
+        comentar_lance_ia: ComentarLance | None = None,
+        resumir: Callable[[], list[str] | None] | None = None,
         ascii: bool = False,
         fen: str | None = None,
     ) -> None:
+        """`comentar_*`: falas da IA (personalidade). `resumir`: resumo pós-partida, oferecido
+        depois da análise; devolve None se a partida não foi analisada."""
         self.forca = forca
         self.cor_jogador = cor_jogador
         self.pasta_partidas = pasta_partidas
@@ -60,6 +66,9 @@ class JogoTerminal:
         self.memoria = memoria
         self.ao_terminar = ao_terminar
         self.estatisticas = estatisticas
+        self.comentar_inicio = comentar_inicio
+        self.comentar_lance_ia = comentar_lance_ia
+        self.resumir = resumir
         self.ascii = ascii
 
         nome_ia = forca.descricao
@@ -112,11 +121,31 @@ class JogoTerminal:
             self.partida.desfazer()
         self.saida("Lance desfeito.")
 
+    def _fala_da_ia(self, texto: str | None) -> None:
+        if texto:
+            self.saida(f'IA: "{texto}"')
+
     def _vez_da_ia(self) -> None:
         self.saida("IA pensando...")
-        lance = self.escolher(self.partida.tabuleiro, self.forca.parametros, self.rng, self.memoria)
+        antes = self.partida.tabuleiro
+        lance = self.escolher(antes, self.forca.parametros, self.rng, self.memoria)
         san = self.partida.fazer_lance(lance)
         self.saida(f"IA jogou {san}")
+        if self.comentar_lance_ia:
+            self._fala_da_ia(self.comentar_lance_ia(antes, lance))
+
+    def _oferecer_resumo(self) -> None:
+        try:
+            texto = self.entrada("Quer ver o resumo da partida explicado? [S/n]: ")
+        except (EOFError, KeyboardInterrupt):
+            self.saida("")
+            return
+        if texto.strip().lower() not in ("", "s", "sim"):
+            return
+        self.saida("Preparando o resumo...")
+        linhas = self.resumir() if self.resumir else None
+        for linha in linhas or ["Sem resumo: a partida não foi analisada."]:
+            self.saida(linha)
 
     def _vez_do_jogador(self) -> bool:
         """Lê e executa uma entrada. Devolve False se o jogador quer sair."""
@@ -160,6 +189,8 @@ class JogoTerminal:
             f"Você joga de {_nome_cor(self.cor_jogador)} contra a {self.forca.descricao}. "
             "Digite 'ajuda' para ver os comandos."
         )
+        if self.comentar_inicio:
+            self._fala_da_ia(self.comentar_inicio())
         precisa_mostrar = True
         while not self.partida.terminou:
             if self.partida.vez != self.cor_jogador:
@@ -187,9 +218,12 @@ class JogoTerminal:
             self.caminho_pgn = self.partida.salvar_pgn(self.pasta_partidas)
             self.saida(f"Partida salva em {self.caminho_pgn}")
             if self.ao_terminar:
-                self.saida("Analisando os lances da IA com o Stockfish...")
-                for linha in self.ao_terminar(self.partida):
+                self.saida("Analisando a partida com o Stockfish...")
+                linhas = self.ao_terminar(self.partida)
+                for linha in linhas:
                     self.saida(linha)
+                if linhas and self.resumir:
+                    self._oferecer_resumo()
         return fim
 
 
@@ -234,6 +268,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--estatisticas", action="store_true", help="mostra os erros da IA por partida e sai"
     )
+    parser.add_argument(
+        "--resumo",
+        nargs="?",
+        type=int,
+        const=0,
+        metavar="N",
+        help="resumo explicado da última partida analisada (ou da partida N) e sai",
+    )
     args = parser.parse_args(argv)
     nivel_arg = _ler_nivel(args.nivel) if args.nivel else False
     if args.nivel and nivel_arg is False:
@@ -245,9 +287,14 @@ def main(argv: list[str] | None = None) -> None:
 
     config = carregar_config()
     with Memoria(config.caminho_banco) as memoria:
-        sessao = Sessao(config, memoria)
+        sessao = Sessao(config, memoria, tutor=tutor_da_config(config))
         if args.estatisticas:
             for linha in sessao.linhas_estatisticas():
+                print(linha)
+            return
+        if args.resumo is not None:
+            print("Preparando o resumo...")
+            for linha in sessao.linhas_resumo(args.resumo or None):
                 print(linha)
             return
 
@@ -262,6 +309,7 @@ def main(argv: list[str] | None = None) -> None:
             return
 
         forca = sessao.forca(nivel)
+        personalidade = sessao.personalidade()
         JogoTerminal(
             forca=forca,
             cor_jogador=cor,
@@ -269,6 +317,13 @@ def main(argv: list[str] | None = None) -> None:
             memoria=sessao.memoria_para_motor,
             ao_terminar=lambda p: sessao.ao_terminar(p, forca, not cor),
             estatisticas=sessao.linhas_estatisticas,
+            comentar_inicio=(
+                (lambda: personalidade.inicio(forca.descricao)) if personalidade else None
+            ),
+            comentar_lance_ia=personalidade.depois_do_lance_da_ia if personalidade else None,
+            resumir=lambda: (
+                sessao.linhas_resumo(sessao.ultima_partida_id) if sessao.ultima_partida_id else None
+            ),
             ascii=args.ascii,
         ).rodar()
 

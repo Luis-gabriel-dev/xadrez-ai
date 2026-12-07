@@ -34,7 +34,8 @@ xadrez                                 # pergunta o nível e a cor
 xadrez --nivel 3 --cor pretas          # direto
 xadrez --nivel A                       # "IA que aprende": começa fraca e sobe de nível
 xadrez --ascii                         # peças em letras, se o terminal não mostrar ♔♕♖
-xadrez --estatisticas                  # erros graves da IA por partida
+xadrez --estatisticas                  # erros graves da IA por partida e lições
+xadrez --resumo                        # resumo explicado da última partida (ou --resumo N)
 ```
 
 Lances em SAN (`e4`, `Nf3`, `O-O`, `exd5`, `e8=Q`) ou UCI (`e2e4`, `g1f3`). Comandos: `lances`, `desfazer`, `estatisticas`, `ajuda`, `sair`. As partidas ficam salvas em PGN em `data/partidas/`.
@@ -48,3 +49,13 @@ Para medir o aprendizado sem jogar 20 partidas à mão:
 ```bash
 xadrez-simular --partidas 20 --adversario 3   # usa data/simulacao.db, separado das suas partidas
 ```
+
+## Tutor (LLM local)
+
+O tutor usa o Ollama (modelo em `[ollama]` no `config.toml`, padrão `qwen3:4b-instruct`). Ele só transforma em texto fatos que o Stockfish e o `python-chess` já calcularam; nunca escolhe nem sugere lances. Toda resposta passa por uma validação que descarta lances ou casas que não estão nos fatos.
+
+- **Resumo:** no fim da partida o jogo pergunta se você quer o resumo com os 3 momentos decisivos (seus e da IA), explicados. Depois, `xadrez --resumo` mostra de novo.
+- **Lições:** quando a IA acumula 3 erros do mesmo tipo, ela escreve uma lição para si mesma ("Eu costumo..."), guardada no banco e listada em `xadrez --estatisticas`.
+- **Personalidade:** a IA cumprimenta citando a última lição e comenta quando chega a uma posição em que já errou antes. Desligue com `personalidade = false` em `[tutor]`.
+
+Sem o Ollama rodando, o jogo continua normal: o resumo sai com textos montados só a partir da análise, e as lições e os comentários ficam para depois.

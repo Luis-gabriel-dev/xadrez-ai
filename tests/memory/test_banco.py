@@ -31,9 +31,9 @@ def erro(lance="d1d5", perda=500, categoria="erro_grave", tipo="peca_pendurada",
 
 
 def test_migracao_cria_tabelas_e_versao(mem):
-    assert mem.versao == 1
+    assert mem.versao == 2
     mem.migrar()  # rodar de novo não faz nada
-    assert mem.versao == 1
+    assert mem.versao == 2
 
 
 def test_banco_em_arquivo_persiste(tmp_path):
@@ -113,3 +113,95 @@ def test_progressao(mem):
     atual = mem.progressao_atual()
     assert (atual.nivel, atual.ajustes, atual.motivo) == (2, {}, "subiu")
     assert [e.nivel for e in mem.historico_progressao()] == [1, 2]
+
+
+# ---------------------------------------------------------------------- Fase 3
+
+
+def test_migra_banco_da_versao_1_sem_perder_dados(tmp_path):
+    import sqlite3
+
+    from xadrez3d.memory import banco
+
+    caminho = tmp_path / "v1.db"
+    con = sqlite3.connect(caminho)
+    con.executescript(banco._MIGRACOES[0])
+    con.execute("PRAGMA user_version = 1")
+    con.execute(
+        "INSERT INTO partidas (data, pgn, resultado, nivel, modo, cor_ia)"
+        " VALUES ('2026-12-01', '', '*', 1, 'fixo', 'brancas')"
+    )
+    con.execute(
+        "INSERT INTO erros (partida_id, chave_posicao, fen, lance_jogado, melhor_lance,"
+        " perda_cp, categoria, tipo) VALUES (1, 'k1', 'k1 0 1', 'd1d5', NULL, 500,"
+        " 'erro_grave', 'peca_pendurada')"
+    )
+    con.commit()
+    con.close()
+    with Memoria(caminho) as mem:
+        assert mem.versao == 2
+        [e] = mem.erros_na_posicao("k1")
+        assert e.lance == M("d1d5") and e.resposta is None
+        assert mem.lances_da_partida(1) == []
+
+
+def test_resposta_do_adversario_fica_guardada(mem):
+    pid = nova_partida(mem)
+    r = erro()
+    mem.registrar_erro(pid, RegistroErro(**{**r.__dict__, "resposta": M("e8e7")}))
+    [e] = mem.erros_na_posicao("k1")
+    assert e.resposta == M("e8e7")
+    [g] = mem.erros_sem_licao()
+    assert g.resposta == M("e8e7") and g.fen == "k1 0 1"
+
+
+def test_licoes_e_erros_sem_licao(mem):
+    pid = nova_partida(mem)
+    mem.registrar_erro(pid, erro(chave="k1"))
+    mem.registrar_erro(pid, erro(chave="k2", categoria="erro"))
+    mem.registrar_erro(pid, erro(chave="k3", categoria="imprecisao", perda=60))
+    ids = [e.id for e in mem.erros_sem_licao()]
+    assert len(ids) == 2  # imprecisões ficam de fora
+    licao_id = mem.registrar_licao(tipo="peca_pendurada", texto="Eu costumo...", erro_ids=ids[:1])
+    [licao] = mem.licoes()
+    assert (licao.id, licao.tipo, licao.texto, licao.erro_ids) == (
+        licao_id,
+        "peca_pendurada",
+        "Eu costumo...",
+        ids[:1],
+    )
+    assert [e.id for e in mem.erros_sem_licao()] == ids[1:]
+
+
+def test_lances_da_partida_ida_e_volta(mem):
+    from xadrez3d.memory.banco import LanceDaPartida
+
+    pid = nova_partida(mem)
+    x = LanceDaPartida(
+        meio_lance=3,
+        cor=chess.BLACK,
+        da_ia=False,
+        fen=chess.STARTING_FEN,
+        lance=M("e2e4"),
+        melhor_lance=None,
+        resposta=M("e7e5"),
+        nota_antes=10,
+        nota_depois=-200,
+        perda_cp=210,
+        categoria="erro",
+        tipo="posicional",
+    )
+    mem.registrar_lances_partida(pid, [x])
+    assert mem.lances_da_partida(pid) == [x]
+    assert mem.lances_da_partida(pid + 1) == []
+
+
+def test_estatisticas_de_uma_partida(mem):
+    pid = nova_partida(mem)
+    mem.registrar_estatisticas(
+        pid, lances_ia=10, erros_graves=1, erros_graves_repetidos=0, perda_media_cp=40
+    )
+    [s] = mem.estatisticas(pid)
+    assert s.partida_id == pid
+    assert mem.estatisticas(pid + 1) == []
+    assert mem.total_ocorrencias(pid) == 0

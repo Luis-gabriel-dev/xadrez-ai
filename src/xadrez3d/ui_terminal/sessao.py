@@ -1,5 +1,6 @@
-"""Liga a interface de texto à memória e à análise: o que fazer quando a partida acaba
-e como mostrar as estatísticas. As regras em si moram em `analysis/` e `engine/`.
+"""Liga a interface de texto à memória, à análise e ao tutor: o que fazer quando a
+partida acaba, o resumo e as estatísticas. As regras em si moram em `analysis/`,
+`engine/` e `tutor/`.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from xadrez3d.core.partida import Partida
 from xadrez3d.engine import aprendizado
 from xadrez3d.engine.niveis import NOMES_NIVEIS, ParametrosForca, parametros_do_nivel
 from xadrez3d.memory.banco import EstatisticaPartida, Memoria
+from xadrez3d.tutor import ClienteOllama, Personalidade, Tutor
 
 NOMES_TIPOS = {
     "mate_nao_visto": "mate não visto",
@@ -28,6 +30,17 @@ NOMES_TIPOS = {
 }
 
 CriarAvaliador = Callable[[], Avaliador]
+
+
+def tutor_da_config(config: Config) -> Tutor:
+    """Tutor ligado ao Ollama, com modelo, temperaturas e timeouts da configuração."""
+    ol, tu = config.ollama, config.tutor
+    return Tutor(
+        ClienteOllama(ol.modelo, timeout_s=ol.timeout_s, host=ol.host),
+        temperatura=ol.temperatura,
+        temperatura_personalidade=tu.temperatura_personalidade,
+        timeout_personalidade_s=tu.timeout_personalidade_s,
+    )
 
 
 @dataclass
@@ -50,10 +63,15 @@ class Sessao:
         config: Config,
         memoria: Memoria,
         criar_avaliador: CriarAvaliador | None = None,
+        tutor: Tutor | None = None,
     ) -> None:
+        """`tutor=None`: sem LLM (o resumo sai só com os textos montados a partir dos fatos)."""
         self.config = config
         self.memoria = memoria
         self._criar_avaliador = criar_avaliador or self._stockfish
+        self.tutor = tutor or Tutor(None)
+        self.ultima_partida_id: int | None = None
+        """Id da partida analisada pelo último `ao_terminar` (None se não analisou)."""
 
     def _stockfish(self) -> Avaliador:
         return AvaliadorStockfish(self.config.stockfish.caminho, self.config.stockfish.profundidade)
@@ -69,10 +87,22 @@ class Sessao:
             return Forca("aprende", n, params)
         return Forca("fixo", nivel, parametros_do_nivel(nivel))
 
+    def personalidade(self) -> Personalidade | None:
+        """Comentários da IA durante a partida, se ligados e se há LLM."""
+        if not self.config.tutor.personalidade or self.tutor.cliente is None:
+            return None
+        return Personalidade(
+            self.tutor, self.memoria, max_comentarios=self.config.tutor.max_comentarios
+        )
+
     # ------------------------------------------------------------------ fim de partida
 
     def ao_terminar(self, partida: Partida, forca: Forca, cor_ia: chess.Color) -> list[str]:
-        """Grava e analisa a partida. Devolve as linhas do resumo para mostrar ao jogador."""
+        """Grava e analisa a partida, atualiza a progressão e as lições.
+
+        Devolve as linhas para mostrar ao jogador.
+        """
+        self.ultima_partida_id = None
         tabuleiro = partida.tabuleiro
         cor_ia_jogou = any(
             (i % 2 == 0) == (tabuleiro.root().turn == cor_ia) for i in range(len(partida.lances))
@@ -119,6 +149,14 @@ class Sessao:
             )
         if resumo.novos:
             linhas.append(f"A IA guardou {resumo.novos} erro(s) novo(s) na memória.")
+        cj = {"imprecisao": 0, "erro": 0, "erro_grave": 0}
+        for e in resumo.erros_jogador:
+            cj[e.categoria] += 1
+        linhas.append(
+            f"Seus lances: {cj['erro_grave']} erros graves, {cj['erro']} erros, "
+            f"{cj['imprecisao']} imprecisões."
+        )
+        self.ultima_partida_id = resumo.partida_id
 
         if forca.modo == "aprende":
             ap = self.config.aprendizado
@@ -131,6 +169,41 @@ class Sessao:
             )
             if motivo:
                 linhas.append(f"Progresso da IA: {motivo}")
+
+        for licao in self.tutor.escrever_licoes(self.memoria, self.config.tutor.erros_por_licao):
+            tipo = NOMES_TIPOS.get(licao.tipo, licao.tipo)
+            linhas.append(f'Nova lição da IA ({tipo}): "{licao.texto}"')
+        return linhas
+
+    # ------------------------------------------------------------------ resumo
+
+    def linhas_resumo(self, partida_id: int | None = None) -> list[str]:
+        """Resumo pós-partida com os momentos decisivos. Sem id, a última partida analisada."""
+        if partida_id is None:
+            todas = self.memoria.estatisticas()
+            if not todas:
+                return ["Nenhuma partida analisada ainda."]
+            info = todas[-1]
+        else:
+            achadas = self.memoria.estatisticas(partida_id)
+            if not achadas:
+                return [f"A partida {partida_id} não existe ou não foi analisada."]
+            info = achadas[0]
+
+        lances = self.memoria.lances_da_partida(info.partida_id)
+        if not lances and self.memoria.total_ocorrencias(info.partida_id):
+            return [
+                f"A partida {info.partida_id} foi analisada antes de o resumo existir "
+                "e não tem os detalhes dos lances."
+            ]
+        linhas = self.tutor.resumo(info, lances, n=self.config.tutor.momentos_resumo)
+        cliente = self.tutor.cliente
+        if cliente is not None and getattr(cliente, "fora_do_ar", False):
+            linhas.append("")
+            linhas.append(
+                f"(Tutor indisponível: {cliente.ultimo_erro}. "
+                "As explicações acima foram montadas só com a análise.)"
+            )
         return linhas
 
     # ------------------------------------------------------------------ estatísticas
@@ -166,6 +239,12 @@ class Sessao:
             + (f". Última mudança: {estado.motivo}" if estado.motivo else ".")
         )
         linhas.append(f"Erros guardados na memória: {self.memoria.total_erros()}.")
+        licoes = self.memoria.licoes()
+        if licoes:
+            linhas.append(f"Lições da IA ({len(licoes)}):")
+            for licao in licoes[-5:]:
+                tipo = NOMES_TIPOS.get(licao.tipo, licao.tipo)
+                linhas.append(f'  {licao.criada_em[:10]} ({tipo}): "{licao.texto}"')
         return linhas
 
 

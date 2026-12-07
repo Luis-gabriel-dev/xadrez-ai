@@ -6,9 +6,9 @@ from dataclasses import dataclass, field
 
 import chess
 
-from xadrez3d.analysis.analisador import LanceAnalisado, Limiares, analisar_lances_ia
+from xadrez3d.analysis.analisador import LanceAnalisado, Limiares, analisar_partida
 from xadrez3d.analysis.avaliador import Avaliador
-from xadrez3d.memory.banco import Memoria, RegistroErro
+from xadrez3d.memory.banco import LanceDaPartida, Memoria, RegistroErro
 
 
 @dataclass
@@ -16,6 +16,9 @@ class ResumoAnalise:
     partida_id: int
     lances_ia: int = 0
     erros: list[LanceAnalisado] = field(default_factory=list)
+    """Erros da IA."""
+    erros_jogador: list[LanceAnalisado] = field(default_factory=list)
+    """Erros do adversário da IA (entram no resumo, não na memória do motor)."""
     novos: int = 0
     """Erros que a IA ainda não conhecia (posição + lance inéditos)."""
     graves_repetidos: int = 0
@@ -44,12 +47,39 @@ def registrar_e_analisar(
     avaliador: Avaliador,
     limiares: Limiares | None = None,
 ) -> ResumoAnalise:
-    """Grava a partida, analisa os lances da IA e guarda os erros e as estatísticas."""
+    """Grava a partida, analisa os lances das duas cores e guarda erros e estatísticas.
+
+    Só os erros da IA vão para a memória do motor. Os erros das duas cores ficam em
+    `lances_partida`, para o resumo pós-partida.
+    """
     partida_id = memoria.registrar_partida(
         pgn=pgn, resultado=resultado, nivel=nivel, modo=modo, cor_ia=cor_ia
     )
-    analisados = analisar_lances_ia(partida, cor_ia, avaliador, limiares)
+    todos = analisar_partida(partida, avaliador, limiares)
+    analisados = [a for a in todos if a.cor == cor_ia]
     resumo = ResumoAnalise(partida_id=partida_id, lances_ia=len(analisados))
+    resumo.erros_jogador = [a for a in todos if a.cor != cor_ia and a.categoria]
+    memoria.registrar_lances_partida(
+        partida_id,
+        [
+            LanceDaPartida(
+                meio_lance=a.meio_lance,
+                cor=a.cor,
+                da_ia=a.cor == cor_ia,
+                fen=a.fen,
+                lance=a.lance,
+                melhor_lance=a.melhor_lance,
+                resposta=a.resposta,
+                nota_antes=a.nota_antes,
+                nota_depois=a.nota_depois,
+                perda_cp=a.perda_cp,
+                categoria=a.categoria,
+                tipo=a.tipo or "posicional",
+            )
+            for a in todos
+            if a.categoria
+        ],
+    )
 
     for lance in analisados:
         if lance.categoria is None:
@@ -65,6 +95,7 @@ def registrar_e_analisar(
                 perda_cp=lance.perda_cp,
                 categoria=lance.categoria,
                 tipo=lance.tipo or "posicional",
+                resposta=lance.resposta,
             ),
         )
         resumo.novos += novo

@@ -25,6 +25,18 @@ class ConfigOllama:
     modelo: str
     temperatura: float
     timeout_s: float
+    host: str | None = None
+    """None = endereço padrão do Ollama."""
+
+
+@dataclass(frozen=True)
+class ConfigTutor:
+    personalidade: bool = True
+    temperatura_personalidade: float = 0.5
+    timeout_personalidade_s: float = 10
+    max_comentarios: int = 3
+    erros_por_licao: int = 3
+    momentos_resumo: int = 3
 
 
 @dataclass(frozen=True)
@@ -57,6 +69,7 @@ class Config:
     pasta_dados: Path
     analise: ConfigAnalise = ConfigAnalise()
     aprendizado: ConfigAprendizado = ConfigAprendizado()
+    tutor: ConfigTutor = ConfigTutor()
 
     @property
     def caminho_banco(self) -> Path:
@@ -96,6 +109,7 @@ def carregar_config(raiz: Path | None = None) -> Config:
 
     sf, ol = dados["stockfish"], dados["ollama"]
     an, ap = dados.get("analise", {}), dados.get("aprendizado", {})
+    tu = dados.get("tutor", {})
     return Config(
         stockfish=ConfigStockfish(
             caminho=_resolver(raiz, sf["caminho"]),
@@ -105,6 +119,7 @@ def carregar_config(raiz: Path | None = None) -> Config:
             modelo=str(ol["modelo"]),
             temperatura=float(ol["temperatura"]),
             timeout_s=float(ol["timeout_s"]),
+            host=str(ol.get("host") or "") or None,
         ),
         pasta_dados=_resolver(raiz, dados["dados"]["pasta"]),
         analise=ConfigAnalise(**{k: int(v) for k, v in an.items()}),
@@ -114,5 +129,13 @@ def carregar_config(raiz: Path | None = None) -> Config:
             max_graves_por_100=float(ap.get("max_graves_por_100", 3.0)),
             subir_ao_esgotar=bool(ap.get("subir_ao_esgotar", True)),
             limiar_padrao=int(ap.get("limiar_padrao", 3)),
+        ),
+        tutor=ConfigTutor(
+            personalidade=bool(tu.get("personalidade", True)),
+            temperatura_personalidade=float(tu.get("temperatura_personalidade", 0.5)),
+            timeout_personalidade_s=float(tu.get("timeout_personalidade_s", 10)),
+            max_comentarios=int(tu.get("max_comentarios", 3)),
+            erros_por_licao=int(tu.get("erros_por_licao", 3)),
+            momentos_resumo=int(tu.get("momentos_resumo", 3)),
         ),
     )

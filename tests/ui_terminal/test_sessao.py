@@ -90,3 +90,123 @@ def test_estatisticas(sessao):
     assert "(últimas 4 de 4)" in linhas[0]
     assert any("por 100 lances da IA" in linha for linha in linhas)
     assert any("IA que aprende: nível 1" in linha for linha in linhas)
+
+
+# ---------------------------------------------------------------------- Fase 3: tutor
+
+from xadrez3d.config import ConfigTutor  # noqa: E402
+from xadrez3d.memory.banco import RegistroErro  # noqa: E402
+from xadrez3d.memory.chave import chave_posicao  # noqa: E402
+from xadrez3d.tutor import Tutor  # noqa: E402
+
+from ..tutor.cliente_falso import ClienteFalso  # noqa: E402
+
+
+def responder(prompt: str) -> str:
+    if "Tipo de erro" in prompt:
+        return "Eu costumo abrir o caminho do meu rei."
+    return "A IA jogou g4 e abriu a diagonal do rei: Qh4# foi mate."
+
+
+def sessao_com_tutor(mem, cliente=None, **tutor_cfg):
+    config = carregar_config()
+    if tutor_cfg:
+        from dataclasses import replace
+
+        config = replace(config, tutor=ConfigTutor(**tutor_cfg))
+    tutor = Tutor(cliente or ClienteFalso(padrao=responder))
+    return Sessao(config, mem, criar_avaliador=avaliador, tutor=tutor)
+
+
+def gravar_mates_permitidos(mem):
+    """Dois erros antigos de 'mate permitido' em posições diferentes (Qh4# depois)."""
+    pid = mem.registrar_partida(pgn="", resultado="0-1", nivel=1, modo="fixo", cor_ia=chess.WHITE)
+    for antes, lance in ((("f3", "e6"), "g2g4"), (("g4", "e5"), "f2f3")):
+        b = chess.Board()
+        for s in antes:
+            b.push_san(s)
+        mem.registrar_erro(
+            pid,
+            RegistroErro(
+                chave_posicao(b),
+                b.fen(),
+                M(lance),
+                None,
+                1000,
+                "erro_grave",
+                "mate_permitido",
+                resposta=M("d8h4"),
+            ),
+        )
+
+
+def test_ao_terminar_escreve_licao_quando_o_padrao_se_repete():
+    with Memoria(":memory:") as mem:
+        gravar_mates_permitidos(mem)
+        s = sessao_com_tutor(mem)
+        linhas = s.ao_terminar(mate_do_louco(), s.forca(1), chess.WHITE)
+        assert 'Nova lição da IA (mate permitido): "Eu costumo abrir o caminho do meu rei."' in (
+            linhas
+        )
+        [licao] = mem.licoes()
+        assert len(licao.erro_ids) == 3
+        assert any("Lições da IA (1)" in linha for linha in s.linhas_estatisticas())
+
+
+def test_ao_terminar_mostra_os_erros_do_jogador_e_guarda_o_id(sessao):
+    linhas = sessao.ao_terminar(mate_do_louco(), sessao.forca(1), chess.WHITE)
+    assert "Seus lances: 0 erros graves, 0 erros, 0 imprecisões." in linhas
+    assert sessao.ultima_partida_id == 1
+
+
+def test_resumo_da_ultima_partida_com_llm():
+    with Memoria(":memory:") as mem:
+        s = sessao_com_tutor(mem)
+        assert s.linhas_resumo() == ["Nenhuma partida analisada ainda."]
+        s.ao_terminar(mate_do_louco(), s.forca(1), chess.WHITE)
+        linhas = s.linhas_resumo()
+        assert "A IA venceu." not in linhas[0] and "Você venceu!" in linhas[0]
+        assert any("2. g4 (IA)" in linha and "mate permitido" in linha for linha in linhas)
+        assert "   A IA jogou g4 e abriu a diagonal do rei: Qh4# foi mate." in linhas
+        assert s.linhas_resumo(1) == linhas
+        assert "não existe" in s.linhas_resumo(99)[0]
+
+
+def test_resumo_sem_llm_usa_os_fatos(sessao):
+    sessao.ao_terminar(mate_do_louco(), sessao.forca(1), chess.WHITE)
+    linhas = sessao.linhas_resumo()
+    assert any("forçasse o xeque-mate, começando com Qh4#" in linha for linha in linhas)
+    assert any("O melhor era e4" in linha for linha in linhas)
+
+
+def test_resumo_avisa_quando_o_ollama_caiu():
+    from xadrez3d.tutor.cliente import ClienteOllama
+
+    class Fora:
+        def chat(self, **_):
+            raise ConnectionError("recusou")
+
+    with Memoria(":memory:") as mem:
+        cliente = ClienteOllama("x", fabrica=lambda host, timeout: Fora())
+        s = sessao_com_tutor(mem, cliente)
+        s.ao_terminar(mate_do_louco(), s.forca(1), chess.WHITE)
+        assert "Tutor indisponível" in s.linhas_resumo()[-1]
+
+
+def test_resumo_de_partida_antiga_sem_detalhes():
+    with Memoria(":memory:") as mem:
+        gravar_mates_permitidos(mem)  # erros sem lances_partida, como numa partida da Fase 2
+        mem.registrar_estatisticas(
+            1, lances_ia=10, erros_graves=2, erros_graves_repetidos=0, perda_media_cp=200
+        )
+        assert "antes de o resumo existir" in sessao_com_tutor(mem).linhas_resumo()[0]
+
+
+def test_personalidade_depende_da_config_e_do_llm():
+    with Memoria(":memory:") as mem:
+        assert sessao_com_tutor(mem).personalidade() is not None
+        assert sessao_com_tutor(mem, personalidade=False).personalidade() is None
+        sem_llm = Sessao(carregar_config(), mem, criar_avaliador=avaliador)
+        assert sem_llm.personalidade() is None
+        p = sessao_com_tutor(mem, max_comentarios=7).personalidade()
+        assert p.max_comentarios == 7
