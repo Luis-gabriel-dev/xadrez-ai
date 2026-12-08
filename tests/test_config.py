@@ -39,3 +39,14 @@ def test_config_local_sobrescreve_so_o_que_define(tmp_path: Path):
     config = carregar_config(tmp_path)
     assert config.ollama.modelo == "modelo-local"
     assert config.ollama.temperatura == 0.3  # veio do config.toml
+
+
+def test_reservas_do_modelo(tmp_path: Path):
+    (tmp_path / "config.toml").write_text(CONFIG_BASE, encoding="utf-8")
+    assert carregar_config(tmp_path).ollama.modelos == ("modelo-base",)
+    (tmp_path / "config.local.toml").write_text(
+        '[ollama]\nreservas = ["r1", "modelo-base", "r2"]\n', encoding="utf-8"
+    )
+    ol = carregar_config(tmp_path).ollama
+    assert ol.reservas == ("r1", "modelo-base", "r2")
+    assert ol.modelos == ("modelo-base", "r1", "r2")  # sem repetir o principal

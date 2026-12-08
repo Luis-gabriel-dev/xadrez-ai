@@ -59,3 +59,23 @@ O tutor usa o Ollama (modelo em `[ollama]` no `config.toml`, padrão `qwen3:4b-i
 - **Personalidade:** a IA cumprimenta citando a última lição e comenta quando chega a uma posição em que já errou antes. Desligue com `personalidade = false` em `[tutor]`.
 
 Sem o Ollama rodando, o jogo continua normal: o resumo sai com textos montados só a partir da análise, e as lições e os comentários ficam para depois.
+
+### Trocar o modelo
+
+O projeto não depende de um modelo específico. Qualquer modelo de texto do Ollama serve, inclusive os do Hugging Face (`ollama pull hf.co/usuario/repo:Q4_K_M`).
+
+```bash
+xadrez --modelos                        # modelos instalados, com o principal e as reservas marcados
+xadrez --testar-modelos A B C           # compara modelos com casos fixos (sem nomes: os da configuração)
+xadrez --modelo gemma4:12b-it-qat       # joga com outro modelo só desta vez
+```
+
+Para trocar de vez, ponha no `config.local.toml`:
+
+```toml
+[ollama]
+modelo = "nome-do-modelo"
+reservas = ["qwen3:4b-instruct"]   # tentados em ordem se o principal não estiver instalado ou não carregar
+```
+
+A bancada (`--testar-modelos`) passa 12 tarefas fixas (8 explicações de lances reais, uma lição, uma saudação e dois comentários) pelo mesmo tutor e pela mesma validação do jogo, e mostra quantas respostas foram aceitas, quantas explicações citaram o melhor lance e o tempo de resposta. O jogo carrega o modelo em segundo plano enquanto você escolhe o nível e enquanto o Stockfish analisa, para modelos maiores não atrasarem as falas.

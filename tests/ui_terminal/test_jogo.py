@@ -297,10 +297,27 @@ def test_main_resumo_e_estatisticas(tmp_path, monkeypatch, capsys):
     config = replace(modulo_config.carregar_config(), pasta_dados=tmp_path)
     monkeypatch.setattr(modulo_jogo, "carregar_config", lambda: config)
     # Sem Ollama nos testes: o tutor usa um cliente que nunca responde.
-    monkeypatch.setattr(modulo_jogo, "tutor_da_config", lambda c: Tutor(None))
+    monkeypatch.setattr(modulo_jogo, "tutor_da_config", lambda c, m=None: Tutor(None))
     modulo_jogo.main(["--resumo"])
     assert "Nenhuma partida analisada ainda." in capsys.readouterr().out
     modulo_jogo.main(["--resumo", "3"])
     assert "A partida 3 não existe" in capsys.readouterr().out
     modulo_jogo.main(["--estatisticas"])
     assert "Nenhuma partida analisada ainda." in capsys.readouterr().out
+
+
+def test_main_modelos_e_bancada(monkeypatch, capsys):
+    from xadrez3d.ui_terminal import jogo as modulo_jogo
+
+    chamadas = []
+    monkeypatch.setattr(modulo_jogo, "linhas_modelos", lambda c: ["lista"])
+    monkeypatch.setattr(
+        modulo_jogo, "linhas_bancada", lambda c, nomes: chamadas.append(nomes) or ["tabela"]
+    )
+    modulo_jogo.main(["--modelos"])
+    assert capsys.readouterr().out.strip() == "lista"
+    modulo_jogo.main(["--testar-modelos", "a", "b"])
+    modulo_jogo.main(["--testar-modelos"])
+    modulo_jogo.main(["--testar-modelos", "--modelo", "c"])
+    assert chamadas == [["a", "b"], [], ["c"]]
+    assert "tabela" in capsys.readouterr().out

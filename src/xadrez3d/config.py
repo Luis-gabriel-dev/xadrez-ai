@@ -27,6 +27,13 @@ class ConfigOllama:
     timeout_s: float
     host: str | None = None
     """None = endereço padrão do Ollama."""
+    reservas: tuple[str, ...] = ()
+    """Modelos tentados em ordem quando o principal não está instalado ou não carrega."""
+
+    @property
+    def modelos(self) -> tuple[str, ...]:
+        """O principal e as reservas, sem repetir, na ordem de tentativa."""
+        return tuple(dict.fromkeys((self.modelo, *self.reservas)))
 
 
 @dataclass(frozen=True)
@@ -120,6 +127,7 @@ def carregar_config(raiz: Path | None = None) -> Config:
             temperatura=float(ol["temperatura"]),
             timeout_s=float(ol["timeout_s"]),
             host=str(ol.get("host") or "") or None,
+            reservas=tuple(str(m) for m in ol.get("reservas", [])),
         ),
         pasta_dados=_resolver(raiz, dados["dados"]["pasta"]),
         analise=ConfigAnalise(**{k: int(v) for k, v in an.items()}),

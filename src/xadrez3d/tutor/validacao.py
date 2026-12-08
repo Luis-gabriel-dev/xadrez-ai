@@ -26,6 +26,8 @@ _LANCE = re.compile(
     r")[+#]?(?![\w-])"
 )
 _CASA = re.compile(r"(?<![\w-])([a-h][1-8])[+#]?(?![\w-])")
+_PENSAMENTO = re.compile(r"<think>.*?(</think>|$)", re.DOTALL | re.IGNORECASE)
+"""Raciocínio de modelos que "pensam em voz alta"; sem o fechamento, vai até o fim."""
 _CJK = re.compile(r"[぀-ヿ㐀-䶿一-鿿가-힯＀-￯]")
 _FIM_DE_FRASE = re.compile(r"(?<=[.!?…])\s+")
 
@@ -45,6 +47,27 @@ def casas_citadas(texto: str) -> list[str]:
 
 FALA_DE_MATERIAL = r"\b(perd\w*|ganh\w*|custou|custar)\b[^.!?]{0,30}\bmaterial\b"
 """'perdeu material', 'ganha material'...: só vale quando o erro foi mesmo de material."""
+
+FORMAS_PECA = (
+    "rei", "reis", "dama", "damas", "torre", "torres",
+    "bispo", "bispos", "cavalo", "cavalos", "peão", "peões",
+)  # fmt: skip
+
+
+def pecas_fora_dos_fatos(fatos: str) -> tuple[str, ...]:
+    """Padrões proibidos para as peças que não aparecem nos fatos.
+
+    Impede, por exemplo, "capturou para ganhar um peão" quando a peça capturada foi um
+    bispo. Singular e plural contam separados: "peões" quase sempre está nos fatos (a
+    perda é medida em peões), mas "um peão" só vale se um peão está mesmo no lance.
+    O rei está implícito quando os fatos falam de xeque, mate ou roque."""
+    rei_implicito = re.search(r"xeque|mate|roque", fatos, re.IGNORECASE) is not None
+    return tuple(
+        rf"\b{forma}\b"
+        for forma in FORMAS_PECA
+        if not re.search(rf"\b{forma}\b", fatos, re.IGNORECASE)
+        and not (rei_implicito and forma in ("rei", "reis"))
+    )
 
 
 def problema(
@@ -75,12 +98,15 @@ def _sem_marcador(linha: str) -> str:
 
 
 def limpar(texto: str) -> str:
-    """Tira marcação de markdown e aspas em volta, e junta as linhas."""
+    """Tira o raciocínio (<think>), marcação de markdown e aspas em volta, e junta as linhas."""
+    texto = _PENSAMENTO.sub("", texto)
     texto = texto.replace("**", "").replace("__", "")
     linhas = [_sem_marcador(linha) for linha in texto.splitlines()]
     texto = " ".join(linha for linha in linhas if linha)
     if len(texto) >= 2 and texto[0] in "\"“'" and texto[-1] in "\"”'":
         texto = texto[1:-1].strip()
+    if texto.count('"') == 1:  # aspa solta (alguns modelos fecham uma citação que não abriram)
+        texto = texto.replace('"', "").strip()
     return texto[:1].upper() + texto[1:]
 
 

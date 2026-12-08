@@ -210,3 +210,33 @@ def test_personalidade_depende_da_config_e_do_llm():
         assert sem_llm.personalidade() is None
         p = sessao_com_tutor(mem, max_comentarios=7).personalidade()
         assert p.max_comentarios == 7
+
+
+class ClienteQueAquece(ClienteFalso):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.aquecido = 0
+        self.fora_do_ar = False
+
+    def aquecer(self):
+        self.aquecido += 1
+        return True
+
+
+def test_aquecer_tutor_carrega_o_modelo_numa_thread():
+    with Memoria(":memory:") as mem:
+        cliente = ClienteQueAquece(padrao=responder)
+        s = sessao_com_tutor(mem, cliente)
+        s.aquecer_tutor().join(timeout=5)
+        assert cliente.aquecido == 1
+        s.ao_terminar(mate_do_louco(), s.forca(1), chess.WHITE)  # aquece antes da análise
+        s.aquecimento.join(timeout=5)
+        assert cliente.aquecido == 2
+        cliente.fora_do_ar = True
+        assert s.aquecer_tutor() is None
+
+
+def test_aquecer_tutor_sem_llm_nao_faz_nada():
+    with Memoria(":memory:") as mem:
+        assert sessao_com_tutor(mem).aquecer_tutor() is None  # ClienteFalso não aquece
+        assert Sessao(carregar_config(), mem).aquecer_tutor() is None  # sem cliente

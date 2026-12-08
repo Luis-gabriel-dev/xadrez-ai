@@ -83,3 +83,31 @@ def test_afirmacao_proibida():
 
 def test_limpar_poe_maiuscula_no_inicio():
     assert limpar("a IA jogou Bc4.") == "A IA jogou Bc4."
+
+
+def test_limpar_tira_o_raciocinio_de_modelos_que_pensam():
+    assert limpar("<think>Vou citar Nf3.</think>\nA IA jogou Bc4.") == "A IA jogou Bc4."
+    assert limpar("<think>raciocínio que não terminou") == ""
+    assert validar("<think>Qh5 seria bom</think> Bc4 foi ruim.", lances=LANCES, casas=CASAS)
+
+
+def test_limpar_tira_aspa_solta():
+    assert limpar('Devo olhar a posição de longo prazo".') == "Devo olhar a posição de longo prazo."
+    assert limpar('Ele disse "cuidado" e jogou.') == 'Ele disse "cuidado" e jogou.'
+
+
+def test_pecas_fora_dos_fatos():
+    from xadrez3d.tutor.validacao import pecas_fora_dos_fatos
+
+    fatos = (
+        "Lance: Ba5 (bispo de b4 para a5). Resposta: Nxa5 (cavalo captura o bispo). "
+        "Perda: 7,8 peões."
+    )
+    proibidas = pecas_fora_dos_fatos(fatos)
+    assert problema("O cavalo capturou o bispo.", [], [], proibidas) is None
+    assert problema("Perdeu 7,8 peões de avaliação.", [], [], proibidas) is None
+    assert "peão" in problema("O cavalo capturou para ganhar um peão.", [], [], proibidas)
+    assert "dama" in problema("A dama ficou exposta.", [], [], proibidas)
+    assert "rei" in problema("O rei ficou exposto.", [], [], proibidas)
+    com_mate = pecas_fora_dos_fatos("Qh4# (dama para h4, com xeque-mate)")
+    assert problema("Abriu a diagonal do rei.", [], [], com_mate) is None

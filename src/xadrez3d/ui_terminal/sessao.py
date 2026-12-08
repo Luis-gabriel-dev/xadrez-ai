@@ -5,6 +5,7 @@ partida acaba, o resumo e as estatísticas. As regras em si moram em `analysis/`
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -18,7 +19,8 @@ from xadrez3d.core.partida import Partida
 from xadrez3d.engine import aprendizado
 from xadrez3d.engine.niveis import NOMES_NIVEIS, ParametrosForca, parametros_do_nivel
 from xadrez3d.memory.banco import EstatisticaPartida, Memoria
-from xadrez3d.tutor import ClienteOllama, Personalidade, Tutor
+from xadrez3d.tutor import Personalidade, Tutor
+from xadrez3d.ui_terminal.modelos import cliente_da_config
 
 NOMES_TIPOS = {
     "mate_nao_visto": "mate não visto",
@@ -32,11 +34,13 @@ NOMES_TIPOS = {
 CriarAvaliador = Callable[[], Avaliador]
 
 
-def tutor_da_config(config: Config) -> Tutor:
-    """Tutor ligado ao Ollama, com modelo, temperaturas e timeouts da configuração."""
+def tutor_da_config(config: Config, modelo: str | None = None) -> Tutor:
+    """Tutor ligado ao Ollama, com modelos, temperaturas e timeouts da configuração.
+
+    `modelo`: usa este antes dos da configuração (só nesta execução)."""
     ol, tu = config.ollama, config.tutor
     return Tutor(
-        ClienteOllama(ol.modelo, timeout_s=ol.timeout_s, host=ol.host),
+        cliente_da_config(config, modelo),
         temperatura=ol.temperatura,
         temperatura_personalidade=tu.temperatura_personalidade,
         timeout_personalidade_s=tu.timeout_personalidade_s,
@@ -72,6 +76,8 @@ class Sessao:
         self.tutor = tutor or Tutor(None)
         self.ultima_partida_id: int | None = None
         """Id da partida analisada pelo último `ao_terminar` (None se não analisou)."""
+        self.aquecimento: threading.Thread | None = None
+        """A última thread que carregou o modelo do tutor."""
 
     def _stockfish(self) -> Avaliador:
         return AvaliadorStockfish(self.config.stockfish.caminho, self.config.stockfish.profundidade)
@@ -97,6 +103,16 @@ class Sessao:
 
     # ------------------------------------------------------------------ fim de partida
 
+    def aquecer_tutor(self) -> threading.Thread | None:
+        """Carrega o modelo do tutor numa thread, sem segurar o jogo. None se não há o que
+        carregar (sem LLM, ou um cliente que não sabe aquecer)."""
+        aquecer = getattr(self.tutor.cliente, "aquecer", None)
+        if aquecer is None or getattr(self.tutor.cliente, "fora_do_ar", False):
+            return None
+        self.aquecimento = threading.Thread(target=aquecer, name="aquecer-tutor", daemon=True)
+        self.aquecimento.start()
+        return self.aquecimento
+
     def ao_terminar(self, partida: Partida, forca: Forca, cor_ia: chess.Color) -> list[str]:
         """Grava e analisa a partida, atualiza a progressão e as lições.
 
@@ -109,6 +125,7 @@ class Sessao:
         )
         if not cor_ia_jogou:
             return []
+        self.aquecer_tutor()  # o modelo carrega enquanto o Stockfish analisa
 
         try:
             avaliador = self._criar_avaliador()
@@ -203,6 +220,11 @@ class Sessao:
             linhas.append(
                 f"(Tutor indisponível: {cliente.ultimo_erro}. "
                 "As explicações acima foram montadas só com a análise.)"
+            )
+        elif cliente is not None and getattr(cliente, "pulados", None):
+            linhas.append("")
+            linhas.append(
+                f"(Tutor usando o modelo reserva {cliente.modelo}: {cliente.pulados[-1]}.)"
             )
         return linhas
 

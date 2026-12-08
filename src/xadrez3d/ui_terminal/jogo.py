@@ -17,6 +17,7 @@ from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS, ParametrosForca
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.ui_terminal.desenho import desenhar_tabuleiro
 from xadrez3d.ui_terminal.entrada import COMANDOS, Comando, EntradaInvalida, interpretar
+from xadrez3d.ui_terminal.modelos import linhas_bancada, linhas_modelos
 from xadrez3d.ui_terminal.sessao import Forca, Sessao, tutor_da_config
 
 Entrada = Callable[[str], str]
@@ -276,6 +277,18 @@ def main(argv: list[str] | None = None) -> None:
         metavar="N",
         help="resumo explicado da última partida analisada (ou da partida N) e sai",
     )
+    parser.add_argument(
+        "--modelo", metavar="NOME", help="modelo do Ollama para o tutor, só nesta execução"
+    )
+    parser.add_argument(
+        "--modelos", action="store_true", help="lista os modelos instalados no Ollama e sai"
+    )
+    parser.add_argument(
+        "--testar-modelos",
+        nargs="*",
+        metavar="NOME",
+        help="compara modelos do tutor com casos fixos e sai (sem nomes: os da configuração)",
+    )
     args = parser.parse_args(argv)
     nivel_arg = _ler_nivel(args.nivel) if args.nivel else False
     if args.nivel and nivel_arg is False:
@@ -286,8 +299,18 @@ def main(argv: list[str] | None = None) -> None:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     config = carregar_config()
+    if args.modelos:
+        for linha in linhas_modelos(config):
+            print(linha)
+        return
+    if args.testar_modelos is not None:
+        nomes = args.testar_modelos or ([args.modelo] if args.modelo else [])
+        for linha in linhas_bancada(config, nomes):
+            print(linha)
+        return
+
     with Memoria(config.caminho_banco) as memoria:
-        sessao = Sessao(config, memoria, tutor=tutor_da_config(config))
+        sessao = Sessao(config, memoria, tutor=tutor_da_config(config, args.modelo))
         if args.estatisticas:
             for linha in sessao.linhas_estatisticas():
                 print(linha)
@@ -298,6 +321,7 @@ def main(argv: list[str] | None = None) -> None:
                 print(linha)
             return
 
+        sessao.aquecer_tutor()  # o modelo carrega enquanto o jogador escolhe nível e cor
         try:
             nivel = nivel_arg if args.nivel else _perguntar_nivel(input, print)
             if args.cor:

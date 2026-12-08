@@ -34,6 +34,7 @@ from xadrez3d.tutor.validacao import (
     casas_citadas,
     lances_citados,
     limpar,
+    pecas_fora_dos_fatos,
     problema,
     validar,
 )
@@ -101,7 +102,7 @@ class Tutor:
         *,
         temperatura: float = 0.3,
         temperatura_personalidade: float = 0.5,
-        timeout_personalidade_s: float = 10,
+        timeout_personalidade_s: float | None = 10,
     ) -> None:
         """`cliente=None`: sem LLM; só os textos padrão."""
         self.cliente = cliente
@@ -165,7 +166,10 @@ class Tutor:
             casas=fatos.casas,
             max_frases=3,
             max_caracteres=450,
-            proibidas=() if fatos.tipo in TIPOS_MATERIAL else (FALA_DE_MATERIAL,),
+            proibidas=(
+                *(() if fatos.tipo in TIPOS_MATERIAL else (FALA_DE_MATERIAL,)),
+                *pecas_fora_dos_fatos(fatos.em_texto()),
+            ),
         )
         if texto is None:
             return Explicacao(fatos, fatos.texto_padrao(), do_llm=False)
@@ -219,26 +223,32 @@ class Tutor:
         for tipo, erros in sorted(grupos.items()):
             if len(erros) < minimo:
                 continue
-            exemplos = [_fatos_do_erro(e) for e in sorted(erros, key=lambda e: -e.perda_cp)[:3]]
-            texto = self._gerar(
-                prompts.montar(
-                    "licao",
-                    tipo=NOME_TIPO.get(tipo, tipo),
-                    quantidade=len(erros),
-                    exemplos="\n\n".join(f.em_texto() for f in exemplos),
-                ),
-                sistema="sistema_ia",
-                lances=set().union(*(f.lances for f in exemplos)),
-                casas=set().union(*(f.casas for f in exemplos)),
-                max_frases=2,
-                max_caracteres=300,
-            )
+            texto = self.escrever_licao(tipo, erros)
             if texto is None:
                 continue
             ids = [e.id for e in erros]
             licao_id = memoria.registrar_licao(tipo=tipo, texto=texto, erro_ids=ids)
             novas.append(Licao(licao_id, tipo, texto, sorted(ids), ""))
         return novas
+
+    def escrever_licao(self, tipo: str, erros: list[ErroGuardado]) -> str | None:
+        """O texto de uma lição sobre `erros` (todos do mesmo `tipo`), sem gravar nada."""
+        if self.cliente is None:
+            return None
+        exemplos = [_fatos_do_erro(e) for e in sorted(erros, key=lambda e: -e.perda_cp)[:3]]
+        return self._gerar(
+            prompts.montar(
+                "licao",
+                tipo=NOME_TIPO.get(tipo, tipo),
+                quantidade=len(erros),
+                exemplos="\n\n".join(f.em_texto() for f in exemplos),
+            ),
+            sistema="sistema_ia",
+            lances=set().union(*(f.lances for f in exemplos)),
+            casas=set().union(*(f.casas for f in exemplos)),
+            max_frases=2,
+            max_caracteres=300,
+        )
 
     # ------------------------------------------------------------------ personalidade
 
