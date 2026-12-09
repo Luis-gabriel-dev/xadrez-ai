@@ -134,3 +134,16 @@ def test_resposta_ilegal_e_ignorada():
     )
     assert f.resposta_san is None
     assert f.motivo == "O lance não deixa nenhuma peça pendurada, mas piora a posição."
+
+
+def test_fatos_dizem_quem_e_o_adversario():
+    from xadrez3d.tutor.fatos import FatosLance
+
+    def com_autor(autor):
+        return FatosLance("", "1.", autor, "e4", "", 0, "erro", "posicional", "")
+
+    assert com_autor("a IA (pretas)").adversario == "você (brancas)"
+    assert com_autor("você (brancas)").adversario == "a IA (pretas)"
+    assert com_autor("a IA").adversario is None
+    assert "- Adversário: você (brancas)." in com_autor("a IA (pretas)").em_texto()
+    assert "Adversário" not in com_autor("a IA").em_texto()

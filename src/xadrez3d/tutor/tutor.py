@@ -34,7 +34,8 @@ from xadrez3d.tutor.validacao import (
     casas_citadas,
     lances_citados,
     limpar,
-    pecas_fora_dos_fatos,
+    melhor_lance_trocado,
+    palavras_fora_dos_fatos,
     problema,
     validar,
 )
@@ -168,7 +169,8 @@ class Tutor:
             max_caracteres=450,
             proibidas=(
                 *(() if fatos.tipo in TIPOS_MATERIAL else (FALA_DE_MATERIAL,)),
-                *pecas_fora_dos_fatos(fatos.em_texto()),
+                *palavras_fora_dos_fatos(fatos.em_texto()),
+                *((melhor_lance_trocado(fatos.melhor_san),) if fatos.melhor_san else ()),
             ),
         )
         if texto is None:

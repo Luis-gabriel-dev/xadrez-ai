@@ -131,6 +131,15 @@ class FatosLance:
         return self.autor.split(" (")[0]
 
     @property
+    def adversario(self) -> str | None:
+        """O outro lado ("você (brancas)", "a IA (pretas)"), quando quem jogou tem cor."""
+        quem, _, cor = self.autor.partition(" (")
+        if cor not in ("brancas)", "pretas)"):
+            return None
+        outro = "você" if quem == "a IA" else "a IA"
+        return f"{outro} ({'pretas' if cor == 'brancas)' else 'brancas'})"
+
+    @property
     def nome_categoria(self) -> str:
         return NOME_CATEGORIA.get(self.categoria, self.categoria)
 
@@ -140,10 +149,10 @@ class FatosLance:
 
     def em_texto(self) -> str:
         """Lista de fatos, uma por linha, para entrar no prompt."""
-        linhas = [
-            f"- Quem jogou: {self.autor}.",
-            f"- Lance jogado: {self.numero} {self.lance_san} ({self.descricao_lance}).",
-        ]
+        linhas = [f"- Quem jogou: {self.autor}."]
+        if self.adversario:
+            linhas.append(f"- Adversário: {self.adversario}.")
+        linhas.append(f"- Lance jogado: {self.numero} {self.lance_san} ({self.descricao_lance}).")
         if self.nota_antes is not None and self.nota_depois is not None:
             linhas.append(
                 f"- Avaliação para quem jogou: antes {self.nota_antes}; depois {self.nota_depois}."

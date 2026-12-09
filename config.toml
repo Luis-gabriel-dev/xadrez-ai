@@ -27,11 +27,11 @@ limiar_padrao = 3         # erros do mesmo padrão que disparam um ajuste de par
 # Modelos do Hugging Face também servem: `ollama pull hf.co/usuario/repo:Q4_K_M` e use
 # o mesmo nome aqui.
 # Se o Ollama não estiver rodando, o jogo continua, só sem os textos.
-# Escolhido pela bancada em 2026-12-07 (12/12 respostas aceitas, cita o melhor lance com
-# mais frequência, ~2 s por resposta, ~6 GB de VRAM).
-modelo = "qwen3.5:9b"
+# Escolhido pela bancada em 2026-12-08, entre 11 modelos (docs/PLANO.md, Fase 3.1): o mais
+# fiel aos fatos lendo todas as respostas, ~1,2 s por resposta, ~7 GB de VRAM.
+modelo = "gemma4:12b-it-qat"
 # Tentados em ordem se o principal não estiver instalado ou não carregar (falta de memória).
-reservas = ["qwen3:4b-instruct"]
+reservas = ["qwen3.5:9b", "qwen3:4b-instruct"]
 host = ""          # vazio = padrão do Ollama (http://localhost:11434)
 temperatura = 0.3  # explicações, resumo e lições
 timeout_s = 30

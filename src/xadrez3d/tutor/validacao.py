@@ -30,10 +30,34 @@ _PENSAMENTO = re.compile(r"<think>.*?(</think>|$)", re.DOTALL | re.IGNORECASE)
 """Raciocínio de modelos que "pensam em voz alta"; sem o fechamento, vai até o fim."""
 _CJK = re.compile(r"[぀-ヿ㐀-䶿一-鿿가-힯＀-￯]")
 _FIM_DE_FRASE = re.compile(r"(?<=[.!?…])\s+")
+_TERMINA_EM_NUMERO_DE_LANCE = re.compile(r"(?:^|\s)\d+\.(?:\.\.)?$")
+"""'... era 4.' ou '... jogou 7...': o ponto é do número do lance, não fim de frase."""
+_COMECA_COM_LANCE = re.compile(r"[KQRBN][a-h1-8x]|[a-h](?:[1-8]|x[a-h])|O-O")
 
 
 def normalizar_lance(san: str) -> str:
     return san.rstrip("+#!?").replace("0", "O")  # 0-0 e 0-0-0 viram O-O e O-O-O
+
+
+def frases(texto: str) -> list[str]:
+    """Divide em frases sem cortar "4. d4" ou "7... Kd7" no ponto do número do lance."""
+    resultado: list[str] = []
+    for parte in _FIM_DE_FRASE.split(texto.strip()):
+        if (
+            resultado
+            and _TERMINA_EM_NUMERO_DE_LANCE.search(resultado[-1])
+            and _COMECA_COM_LANCE.match(parte)
+        ):
+            resultado[-1] += " " + parte
+        else:
+            resultado.append(parte)
+    return resultado
+
+
+def melhor_lance_trocado(melhor_san: str) -> str:
+    """Padrão proibido: "o melhor lance era X" com X diferente do melhor lance dos fatos."""
+    melhor = re.escape(normalizar_lance(melhor_san))
+    return rf"melhor lance (?:era|seria|é|foi)\s+(?!(?:o\s+)?(?:\d+\.+\s*)?{melhor})"
 
 
 def lances_citados(texto: str) -> list[str]:
@@ -52,19 +76,21 @@ FORMAS_PECA = (
     "rei", "reis", "dama", "damas", "torre", "torres",
     "bispo", "bispos", "cavalo", "cavalos", "peão", "peões",
 )  # fmt: skip
+FORMAS_COR = ("branca", "brancas", "branco", "brancos", "preta", "pretas", "preto", "pretos")
 
 
-def pecas_fora_dos_fatos(fatos: str) -> tuple[str, ...]:
-    """Padrões proibidos para as peças que não aparecem nos fatos.
+def palavras_fora_dos_fatos(fatos: str) -> tuple[str, ...]:
+    """Padrões proibidos para as peças e cores que não aparecem nos fatos.
 
     Impede, por exemplo, "capturou para ganhar um peão" quando a peça capturada foi um
-    bispo. Singular e plural contam separados: "peões" quase sempre está nos fatos (a
-    perda é medida em peões), mas "um peão" só vale se um peão está mesmo no lance.
-    O rei está implícito quando os fatos falam de xeque, mate ou roque."""
+    bispo, ou "a dama branca" quando quem jogou foram as pretas. Singular e plural contam
+    separados: "peões" quase sempre está nos fatos (a perda é medida em peões), mas
+    "um peão" só vale se um peão está mesmo no lance; "as pretas" está nos fatos, mas
+    "a dama preta" não. O rei está implícito quando os fatos falam de xeque, mate ou roque."""
     rei_implicito = re.search(r"xeque|mate|roque", fatos, re.IGNORECASE) is not None
     return tuple(
         rf"\b{forma}\b"
-        for forma in FORMAS_PECA
+        for forma in (*FORMAS_PECA, *FORMAS_COR)
         if not re.search(rf"\b{forma}\b", fatos, re.IGNORECASE)
         and not (rei_implicito and forma in ("rei", "reis"))
     )
@@ -112,9 +138,8 @@ def limpar(texto: str) -> str:
 
 def cortar(texto: str, max_frases: int, max_caracteres: int) -> str:
     """Fica com as primeiras frases, sem passar do limite de caracteres."""
-    frases = _FIM_DE_FRASE.split(texto.strip())[:max_frases]
     resultado = ""
-    for frase in frases:
+    for frase in frases(texto)[:max_frases]:
         candidato = f"{resultado} {frase}".strip()
         if len(candidato) > max_caracteres:
             break

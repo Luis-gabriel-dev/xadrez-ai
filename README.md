@@ -52,7 +52,7 @@ xadrez-simular --partidas 20 --adversario 3   # usa data/simulacao.db, separado 
 
 ## Tutor (LLM local)
 
-O tutor usa o Ollama (modelo em `[ollama]` no `config.toml`, padrão `qwen3:4b-instruct`). Ele só transforma em texto fatos que o Stockfish e o `python-chess` já calcularam; nunca escolhe nem sugere lances. Toda resposta passa por uma validação que descarta lances ou casas que não estão nos fatos.
+O tutor usa o Ollama (modelo em `[ollama]` no `config.toml`, padrão `gemma4:12b-it-qat`, com `qwen3.5:9b` e `qwen3:4b-instruct` de reserva). Ele só transforma em texto fatos que o Stockfish e o `python-chess` já calcularam; nunca escolhe nem sugere lances. Toda resposta passa por uma validação que descarta lances ou casas que não estão nos fatos.
 
 - **Resumo:** no fim da partida o jogo pergunta se você quer o resumo com os 3 momentos decisivos (seus e da IA), explicados. Depois, `xadrez --resumo` mostra de novo.
 - **Lições:** quando a IA acumula 3 erros do mesmo tipo, ela escreve uma lição para si mesma ("Eu costumo..."), guardada no banco e listada em `xadrez --estatisticas`.

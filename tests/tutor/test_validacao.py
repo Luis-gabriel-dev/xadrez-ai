@@ -96,18 +96,45 @@ def test_limpar_tira_aspa_solta():
     assert limpar('Ele disse "cuidado" e jogou.') == 'Ele disse "cuidado" e jogou.'
 
 
-def test_pecas_fora_dos_fatos():
-    from xadrez3d.tutor.validacao import pecas_fora_dos_fatos
+def test_palavras_fora_dos_fatos():
+    from xadrez3d.tutor.validacao import palavras_fora_dos_fatos
 
     fatos = (
         "Lance: Ba5 (bispo de b4 para a5). Resposta: Nxa5 (cavalo captura o bispo). "
         "Perda: 7,8 peões."
     )
-    proibidas = pecas_fora_dos_fatos(fatos)
+    proibidas = palavras_fora_dos_fatos(fatos)
     assert problema("O cavalo capturou o bispo.", [], [], proibidas) is None
     assert problema("Perdeu 7,8 peões de avaliação.", [], [], proibidas) is None
     assert "peão" in problema("O cavalo capturou para ganhar um peão.", [], [], proibidas)
     assert "dama" in problema("A dama ficou exposta.", [], [], proibidas)
     assert "rei" in problema("O rei ficou exposto.", [], [], proibidas)
-    com_mate = pecas_fora_dos_fatos("Qh4# (dama para h4, com xeque-mate)")
+    com_mate = palavras_fora_dos_fatos("Qh4# (dama para h4, com xeque-mate)")
     assert problema("Abriu a diagonal do rei.", [], [], com_mate) is None
+
+
+def test_cores_fora_dos_fatos():
+    from xadrez3d.tutor.validacao import palavras_fora_dos_fatos
+
+    fatos = "- Quem jogou: a IA (pretas).\n- Adversário: você (brancas).\n- dama de d5"
+    proibidas = palavras_fora_dos_fatos(fatos)
+    assert problema("As brancas capturaram a dama das pretas.", [], [], proibidas) is None
+    assert "branca" in problema("A dama branca ficou sem defesa.", [], [], proibidas)
+
+
+def test_cortar_nao_quebra_no_numero_do_lance():
+    texto = "A IA jogou 4. f4 e levou mate. O melhor lance era 4. d4. Depois 7... Kd7 piorou."
+    assert cortar(texto, 2, 500) == "A IA jogou 4. f4 e levou mate. O melhor lance era 4. d4."
+    # nota no fim da frase continua sendo fim de frase
+    assert cortar("A nota caiu para -2,7. O melhor era Nc3.", 1, 500) == "A nota caiu para -2,7."
+
+
+def test_melhor_lance_trocado():
+    from xadrez3d.tutor.validacao import melhor_lance_trocado
+
+    proibida = (melhor_lance_trocado("d4"),)
+    assert problema("O melhor lance era d4.", [], ["d4"], proibida) is None
+    assert problema("O melhor lance era 7... d4, avançando.", [], ["d4"], proibida) is None
+    assert problema("O melhor lance era d5.", [], ["d4", "d5"], proibida)
+    com_xeque = (melhor_lance_trocado("Bd2+"),)
+    assert problema("O melhor lance era Bd2+, com xeque.", ["Bd2+"], [], com_xeque) is None
