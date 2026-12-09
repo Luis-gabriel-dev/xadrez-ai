@@ -321,3 +321,243 @@ def test_main_modelos_e_bancada(monkeypatch, capsys):
     modulo_jogo.main(["--testar-modelos", "--modelo", "c"])
     assert chamadas == [["a", "b"], [], ["c"]]
     assert "tabela" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------- modo iniciante
+
+
+def assistente_de_teste(avaliador=None, **config):
+    from xadrez3d.config import ConfigIniciante
+    from xadrez3d.tutor.tutor import Tutor
+    from xadrez3d.ui_terminal.assistente import Assistente
+
+    from ..analysis.avaliador_falso import AvaliadorFalso
+
+    return Assistente(avaliador or AvaliadorFalso(), Tutor(None), ConfigIniciante(**config))
+
+
+def test_pronto_quando_roque_en_passant_e_aviso_da_dama(tmp_path):
+    """Fase 4, "Pronto quando": um iniciante faz o roque e o en passant guiado pelo jogo e é
+    avisado antes de entregar a dama."""
+    from ..analysis.avaliador_falso import AvaliadorFalso
+
+    antes_da_dama = chess.Board()
+    for san in ("e4", "a6", "Qh5", "Nc6"):
+        antes_da_dama.push_san(san)
+    dama_entregue = antes_da_dama.copy()
+    dama_entregue.push_san("Qxf7+")
+    av = AvaliadorFalso()
+    av.definir(antes_da_dama, 0, "f1c4")
+    av.definir(dama_entregue, -800, "e8f7")
+
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro(
+            "e4",
+            "Qh5",
+            "h5f7",
+            "n",  # aviso: a dama fica sem defesa; o jogador desiste
+            "e5",
+            "e5",
+            "d6",  # escolhe o peão e captura en passant
+            "g1",
+            "f3",
+            "f1",
+            "e2",
+            "e1",
+            "g1",  # escolhe o rei e faz o roque
+            "sair",
+        ),
+        motor_roteirizado("a7a6", "b8c6", "d7d5", "e7d6", "g8f6", "c8g4", "a6a5"),
+        assistente=assistente_de_teste(av),
+    )
+    jogo.rodar()
+    texto = "\n".join(saida)
+
+    assert (
+        "Tem certeza? Esse lance deixa sua dama em f7 sem defesa: "
+        "o adversário pode capturá-la com Kxf7."
+    ) in saida
+    assert "Lance cancelado. Escolha outro (ou digite 'dica')." in saida
+    assert "  d6: en passant: captura o peão de d5" in saida
+    assert "  g1: roque pequeno (o rei vai para g1 e a torre de h1 para f1)" in saida
+    assert "O rei em e1 pode ir para:" in texto
+
+    sans = []
+    b = chess.Board()
+    for lance in jogo.partida.lances:
+        sans.append(b.san(lance))
+        b.push(lance)
+    assert sans[:12] == [
+        "e4",
+        "a6",
+        "Qh5",
+        "Nc6",
+        "e5",
+        "d5",
+        "exd6",
+        "exd6",
+        "Nf3",
+        "Nf6",
+        "Be2",
+        "Bg4",
+    ]
+    assert sans[12] == "O-O"
+    assert b.piece_at(chess.G1) == chess.Piece(chess.KING, chess.WHITE)
+    assert b.piece_at(chess.F1) == chess.Piece(chess.ROOK, chess.WHITE)
+
+
+def test_avaliador_sem_perda_nao_avisa(tmp_path):
+    # O avaliador manda: se ele não mede perda (aqui, nota 0 em tudo), não há aviso,
+    # mesmo que as regras vejam o mate em 1.
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("f3", "g4"),
+        motor_roteirizado("e7e5", "d8h4"),
+        assistente=assistente_de_teste(),
+    )
+    jogo.rodar()
+    assert not any(linha.startswith("Tem certeza?") for linha in saida)
+    assert jogo.partida.tabuleiro.is_checkmate()
+
+
+def test_aviso_de_mate_e_confirmacao(tmp_path):
+    from ..analysis.avaliador_falso import AvaliadorFalso
+
+    b = chess.Board()
+    b.push_san("f3")
+    b.push_san("e5")
+    depois = b.copy()
+    depois.push_san("g4")
+    av = AvaliadorFalso()
+    av.definir(b, -50, "e2e4")
+    av.definir(depois, -99_999, "d8h4")
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("f3", "g4", "s"),
+        motor_roteirizado("e7e5", "d8h4"),
+        assistente=assistente_de_teste(av),
+    )
+    jogo.rodar()
+    assert "Tem certeza? Depois desse lance o adversário consegue dar xeque-mate com Qh4#." in saida
+    assert jogo.partida.tabuleiro.is_checkmate()  # o jogador confirmou com "s"
+
+
+def test_selecao_destino_invalido_e_troca_de_peca(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("g1", "g3", "b1", "c3", "sair"),
+        motor_roteirizado("e7e5"),
+        assistente=assistente_de_teste(),
+    )
+    jogo.rodar()
+    assert (
+        "A peça de g1 não pode ir para g3. Digite um dos destinos, outra peça sua ou um lance."
+        in saida
+    )
+    assert "O cavalo em b1 pode ir para:" in saida
+    assert jogo.partida.lances[0] == chess.Move.from_uci("b1c3")
+
+
+def test_casa_vazia_sem_selecao_e_lance_de_peao(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path, Roteiro("e4", "sair"), motor_roteirizado("e7e5"), assistente=assistente_de_teste()
+    )
+    jogo.rodar()
+    assert jogo.partida.lances[0] == chess.Move.from_uci("e2e4")
+
+
+def test_sem_modo_iniciante_casa_e_so_lance(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path, Roteiro("g1", "dica", "explicar", "sair"), motor_roteirizado()
+    )
+    jogo.rodar()
+    assert not jogo.partida.lances
+    assert any("não é um lance legal" in linha or "Não entendi" in linha for linha in saida)
+    mensagem = "Esse comando é do modo iniciante: rode o jogo com 'xadrez --iniciante'."
+    assert saida.count(mensagem) == 2
+
+
+def test_dica_e_explicar_no_jogo(tmp_path):
+    from ..analysis.avaliador_falso import AvaliadorFalso
+
+    av = AvaliadorFalso()
+    av.definir(chess.Board(), 30, "g1f3")
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("explicar", "dica", "dica", "dica", "Nf3", "explicar", "sair"),
+        motor_roteirizado("e7e5"),
+        assistente=assistente_de_teste(av),
+    )
+    jogo.rodar()
+    assert "A IA ainda não jogou." in saida
+    assert "Dica 1 de 3: Olhe para o seu cavalo em g1." in saida
+    assert "Dica 3 de 3: Jogue Nf3 (cavalo de g1 para f3)." in saida
+    assert any(linha.startswith("A IA jogou e5 (") for linha in saida)
+
+
+FEN_GARFO_DA_IA = "4k3/8/8/8/1n6/8/7P/R3K3 w - - 0 1"
+
+
+def test_garfo_da_ia_e_apontado(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("h3", "sair"),
+        motor_roteirizado("b4c2"),
+        fen=FEN_GARFO_DA_IA,
+        assistente=assistente_de_teste(),
+    )
+    jogo.rodar()
+    assert any(linha.startswith("Cuidado: garfo! O cavalo em c2 ataca") for linha in saida)
+
+
+def test_garfo_onde_o_cavalo_morre_nao_e_apontado(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("Kd2", "sair"),  # o rei passa a defender c2: o cavalo seria capturado de graça
+        motor_roteirizado("b4c2"),
+        fen=FEN_GARFO_DA_IA,
+        assistente=assistente_de_teste(),
+    )
+    jogo.rodar()
+    assert not any(linha.startswith(("Cuidado:", "Boa:")) for linha in saida)
+
+
+def test_glossario_no_jogo(tmp_path):
+    jogo, saida = criar_jogo(
+        tmp_path,
+        Roteiro("glossario", "glossario en passant", "glossario xyz", "sair"),
+        motor_roteirizado(),
+        ascii=True,
+    )
+    jogo.rodar()
+    assert any(linha.startswith("Termos: Roque, En passant") for linha in saida)
+    assert any(linha.startswith("En passant: ") for linha in saida)
+    assert "Exemplo: brancas jogam exd6." in saida
+    assert any(linha.startswith("Não conheço 'xyz'.") for linha in saida)
+
+
+def test_main_exemplo(tmp_path, monkeypatch, capsys):
+    from dataclasses import replace
+
+    import pytest
+
+    from xadrez3d import config as modulo_config
+    from xadrez3d.tutor import Tutor
+    from xadrez3d.ui_terminal import jogo as modulo_jogo
+
+    from ..analysis.avaliador_falso import AvaliadorFalso
+
+    config = replace(modulo_config.carregar_config(), pasta_dados=tmp_path)
+    monkeypatch.setattr(modulo_jogo, "carregar_config", lambda: config)
+    monkeypatch.setattr(modulo_jogo, "tutor_da_config", lambda c, m=None: Tutor(None))
+    monkeypatch.setattr(modulo_jogo, "_avaliador_do_iniciante", lambda c: AvaliadorFalso())
+    monkeypatch.setattr("builtins.input", Roteiro("e1", "sair"))
+    modulo_jogo.main(["--exemplo", "roque", "--nivel", "1", "--ascii"])
+    saida = capsys.readouterr().out
+    assert saida.startswith("Roque: ")
+    assert "Você joga de brancas" in saida
+    assert "g1: roque pequeno" in saida  # o modo iniciante liga sozinho
+
+    with pytest.raises(SystemExit):
+        modulo_jogo.main(["--exemplo", "gambito"])

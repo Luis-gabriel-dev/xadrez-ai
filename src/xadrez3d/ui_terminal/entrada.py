@@ -10,12 +10,20 @@ import chess
 COMANDOS = {
     "desfazer": "volta o seu último lance (e a resposta da IA)",
     "lances": "lista os lances legais",
+    "dica": "modo iniciante: uma dica (repita para uma dica maior, até o lance exato)",
+    "explicar": "modo iniciante: explica o último lance da IA",
+    "glossario": "explica uma jogada ou tática (ex.: glossario roque); sozinho, lista os termos",
     "estatisticas": "erros graves da IA por partida e o nível da IA que aprende",
     "ajuda": "mostra esta ajuda",
     "sair": "encerra a partida (ela é salva mesmo assim)",
 }
 
-_APELIDOS = {"estatísticas": "estatisticas", "stats": "estatisticas"}
+_APELIDOS = {
+    "estatísticas": "estatisticas",
+    "stats": "estatisticas",
+    "glossário": "glossario",
+    "dicas": "dica",
+}
 
 _UCI = re.compile(r"^[a-h][1-8][a-h][1-8][qrbn]?$")
 
@@ -27,6 +35,17 @@ class EntradaInvalida(ValueError):
 @dataclass(frozen=True)
 class Comando:
     nome: str
+    argumento: str = ""
+    """O resto do texto (ex.: o termo em 'glossario roque')."""
+
+
+_CASA = re.compile(r"^[a-h][1-8]$")
+
+
+def casa_digitada(texto: str) -> chess.Square | None:
+    """A casa, se o texto for só uma casa ('e2', 'G1'); senão None."""
+    texto = texto.strip().lower()
+    return chess.parse_square(texto) if _CASA.match(texto) else None
 
 
 def _tentar_san(tabuleiro: chess.Board, texto: str) -> chess.Move | None:
@@ -62,9 +81,10 @@ def interpretar(tabuleiro: chess.Board, texto: str) -> chess.Move | Comando:
     texto = texto.strip()
     if not texto:
         raise EntradaInvalida("Digite um lance (ex.: e4, Nf3 ou g1f3) ou 'ajuda'.")
-    comando = _APELIDOS.get(texto.lower(), texto.lower())
-    if comando in COMANDOS:
-        return Comando(comando)
+    primeira, _, resto = texto.partition(" ")
+    comando = _APELIDOS.get(primeira.lower(), primeira.lower())
+    if comando in COMANDOS and (not resto.strip() or comando == "glossario"):
+        return Comando(comando, resto.strip())
 
     # Maiúscula de peça no início é SAN ("B1c3" é o bispo de b1, não a casa b1).
     if texto[0] not in "NBRQK" and _UCI.match(texto.lower()):

@@ -31,9 +31,9 @@ def erro(lance="d1d5", perda=500, categoria="erro_grave", tipo="peca_pendurada",
 
 
 def test_migracao_cria_tabelas_e_versao(mem):
-    assert mem.versao == 2
+    assert mem.versao == 3
     mem.migrar()  # rodar de novo não faz nada
-    assert mem.versao == 2
+    assert mem.versao == 3
 
 
 def test_banco_em_arquivo_persiste(tmp_path):
@@ -139,7 +139,7 @@ def test_migra_banco_da_versao_1_sem_perder_dados(tmp_path):
     con.commit()
     con.close()
     with Memoria(caminho) as mem:
-        assert mem.versao == 2
+        assert mem.versao == 3
         [e] = mem.erros_na_posicao("k1")
         assert e.lance == M("d1d5") and e.resposta is None
         assert mem.lances_da_partida(1) == []
@@ -205,3 +205,14 @@ def test_estatisticas_de_uma_partida(mem):
     assert s.partida_id == pid
     assert mem.estatisticas(pid + 1) == []
     assert mem.total_ocorrencias(pid) == 0
+
+
+def test_dicas_usadas(mem):
+    d1 = mem.registrar_dica(fen="f1 w", nivel=1, lance=M("g1f3"))
+    d2 = mem.registrar_dica(fen="f1 w", nivel=2, lance=M("g1f3"))
+    d3 = mem.registrar_dica(fen="f2 w", nivel=3, lance=M("e2e4"))
+    pid = mem.registrar_partida(pgn="", resultado="*", nivel=1, modo="fixo", cor_ia=chess.BLACK)
+    mem.ligar_dicas([d1, d2], pid)
+    assert mem.dicas_por_nivel(pid) == {1: 1, 2: 1}
+    assert mem.dicas_por_nivel() == {1: 1, 2: 1, 3: 1}
+    assert d3 > d2 > d1

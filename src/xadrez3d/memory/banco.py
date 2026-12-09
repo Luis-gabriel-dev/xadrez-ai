@@ -94,6 +94,18 @@ _MIGRACOES = [
         PRIMARY KEY (partida_id, meio_lance)
     );
     """,
+    # 3: dicas pedidas no modo iniciante (a partida é ligada no fim, quando é gravada).
+    """
+    CREATE TABLE dicas_usadas (
+        id INTEGER PRIMARY KEY,
+        criada_em TEXT NOT NULL,
+        partida_id INTEGER REFERENCES partidas(id),
+        fen TEXT NOT NULL,
+        nivel INTEGER NOT NULL,      -- 1: a peça; 2: a ideia; 3: o lance exato
+        lance TEXT NOT NULL          -- o melhor lance (Stockfish ou motor) por trás da dica
+    );
+    CREATE INDEX idx_dicas_partida ON dicas_usadas(partida_id);
+    """,
 ]
 
 
@@ -526,6 +538,35 @@ class Memoria:
                 " VALUES (?, ?, ?, ?, ?)",
                 (_agora(), partida_id, nivel, json.dumps(ajustes, sort_keys=True), motivo),
             )
+
+    # ------------------------------------------------------------------ dicas (modo iniciante)
+
+    def registrar_dica(self, *, fen: str, nivel: int, lance: chess.Move) -> int:
+        """Grava uma dica pedida durante a partida (ainda sem partida ligada)."""
+        with self._con:
+            cur = self._con.execute(
+                "INSERT INTO dicas_usadas (criada_em, fen, nivel, lance) VALUES (?, ?, ?, ?)",
+                (_agora(), fen, nivel, lance.uci()),
+            )
+        return int(cur.lastrowid)
+
+    def ligar_dicas(self, dica_ids: list[int], partida_id: int) -> None:
+        """Liga as dicas pedidas numa partida à partida, quando ela é gravada."""
+        with self._con:
+            self._con.executemany(
+                "UPDATE dicas_usadas SET partida_id = ? WHERE id = ?",
+                [(partida_id, i) for i in dica_ids],
+            )
+
+    def dicas_por_nivel(self, partida_id: int | None = None) -> dict[int, int]:
+        """Quantas dicas de cada nível foram pedidas (numa partida, ou em todas)."""
+        sql = "SELECT nivel, COUNT(*) FROM dicas_usadas"
+        args: tuple = ()
+        if partida_id is not None:
+            sql += " WHERE partida_id = ?"
+            args = (partida_id,)
+        linhas = self._con.execute(sql + " GROUP BY nivel", args).fetchall()
+        return {int(nivel): int(n) for nivel, n in linhas}
 
     def historico_progressao(self) -> list[EstadoProgressao]:
         linhas = self._con.execute(

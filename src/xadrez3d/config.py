@@ -47,6 +47,20 @@ class ConfigTutor:
 
 
 @dataclass(frozen=True)
+class ConfigIniciante:
+    ligado: bool = False
+    """Liga tudo do modo iniciante de uma vez (também: `xadrez --iniciante`)."""
+    avisos: bool = True
+    """Pergunta "Tem certeza?" antes de um lance que entrega peça ou permite mate."""
+    taticas: bool = True
+    """Aponta garfos, cravadas, espetos e ataques descobertos durante a partida."""
+    profundidade: int = 12
+    """Profundidade do Stockfish durante a partida (avisos, dicas, explicações)."""
+    limiar_aviso_cp: int = 200
+    """Perda mínima, em centipeões, para o Stockfish avisar de um lance ruim."""
+
+
+@dataclass(frozen=True)
 class ConfigAnalise:
     """Perda mínima (centipeões) para cada categoria de erro."""
 
@@ -77,6 +91,7 @@ class Config:
     analise: ConfigAnalise = ConfigAnalise()
     aprendizado: ConfigAprendizado = ConfigAprendizado()
     tutor: ConfigTutor = ConfigTutor()
+    iniciante: ConfigIniciante = ConfigIniciante()
 
     @property
     def caminho_banco(self) -> Path:
@@ -117,6 +132,7 @@ def carregar_config(raiz: Path | None = None) -> Config:
     sf, ol = dados["stockfish"], dados["ollama"]
     an, ap = dados.get("analise", {}), dados.get("aprendizado", {})
     tu = dados.get("tutor", {})
+    ini = dados.get("iniciante", {})
     return Config(
         stockfish=ConfigStockfish(
             caminho=_resolver(raiz, sf["caminho"]),
@@ -145,5 +161,12 @@ def carregar_config(raiz: Path | None = None) -> Config:
             max_comentarios=int(tu.get("max_comentarios", 3)),
             erros_por_licao=int(tu.get("erros_por_licao", 3)),
             momentos_resumo=int(tu.get("momentos_resumo", 3)),
+        ),
+        iniciante=ConfigIniciante(
+            ligado=bool(ini.get("ligado", False)),
+            avisos=bool(ini.get("avisos", True)),
+            taticas=bool(ini.get("taticas", True)),
+            profundidade=int(ini.get("profundidade", 12)),
+            limiar_aviso_cp=int(ini.get("limiar_aviso_cp", 200)),
         ),
     )

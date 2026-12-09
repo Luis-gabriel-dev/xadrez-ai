@@ -1,7 +1,7 @@
 import chess
 import pytest
 
-from xadrez3d.ui_terminal.entrada import Comando, EntradaInvalida, interpretar
+from xadrez3d.ui_terminal.entrada import Comando, EntradaInvalida, casa_digitada, interpretar
 
 INICIO = chess.Board()
 
@@ -81,3 +81,39 @@ def test_bxc8_e_promocao_do_peao_e_nao_o_bispo():
     b = chess.Board("2r1k3/1P6/4B3/8/8/8/8/4K3 w - - 0 1")
     assert interpretar(b, "bxc8") == chess.Move.from_uci("b7c8q")
     assert interpretar(b, "Bxc8") == chess.Move.from_uci("e6c8")
+
+
+@pytest.mark.parametrize(
+    "texto,comando",
+    [
+        ("dica", Comando("dica")),
+        ("dicas", Comando("dica")),
+        ("explicar", Comando("explicar")),
+        ("glossario", Comando("glossario")),
+        ("glossário en passant", Comando("glossario", "en passant")),
+        ("Glossario  roque ", Comando("glossario", "roque")),
+    ],
+)
+def test_comandos_do_modo_iniciante(texto, comando):
+    assert interpretar(INICIO, texto) == comando
+
+
+def test_comando_que_nao_aceita_argumento():
+    with pytest.raises(EntradaInvalida):
+        interpretar(INICIO, "dica agora")
+
+
+@pytest.mark.parametrize(
+    "texto,casa",
+    [
+        ("e2", chess.E2),
+        (" G1 ", chess.G1),
+        ("h8", chess.H8),
+        ("e2e4", None),
+        ("i1", None),
+        ("Nf3", None),
+        ("e9", None),
+    ],
+)
+def test_casa_digitada(texto, casa):
+    assert casa_digitada(texto) == casa

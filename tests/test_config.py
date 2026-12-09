@@ -50,3 +50,14 @@ def test_reservas_do_modelo(tmp_path: Path):
     ol = carregar_config(tmp_path).ollama
     assert ol.reservas == ("r1", "modelo-base", "r2")
     assert ol.modelos == ("modelo-base", "r1", "r2")  # sem repetir o principal
+
+
+def test_iniciante_padrao_e_local(tmp_path: Path):
+    (tmp_path / "config.toml").write_text(CONFIG_BASE, encoding="utf-8")
+    ini = carregar_config(tmp_path).iniciante
+    assert not ini.ligado and ini.avisos and ini.taticas and ini.profundidade == 12
+    (tmp_path / "config.local.toml").write_text(
+        "[iniciante]\nligado = true\navisos = false\n", encoding="utf-8"
+    )
+    ini = carregar_config(tmp_path).iniciante
+    assert ini.ligado and not ini.avisos and ini.taticas

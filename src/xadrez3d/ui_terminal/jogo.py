@@ -10,13 +10,22 @@ from pathlib import Path
 
 import chess
 
-from xadrez3d.config import carregar_config
+from xadrez3d.analysis.avaliador import Avaliador, AvaliadorStockfish
+from xadrez3d.config import Config, carregar_config
 from xadrez3d.core.partida import FimDeJogo, LanceIlegal, Partida
 from xadrez3d.engine.motor import FonteDeErros, escolher_lance
 from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS, ParametrosForca
 from xadrez3d.memory.banco import Memoria
+from xadrez3d.tutor import glossario
+from xadrez3d.ui_terminal.assistente import Assistente, AvaliadorDoMotor
 from xadrez3d.ui_terminal.desenho import desenhar_tabuleiro
-from xadrez3d.ui_terminal.entrada import COMANDOS, Comando, EntradaInvalida, interpretar
+from xadrez3d.ui_terminal.entrada import (
+    COMANDOS,
+    Comando,
+    EntradaInvalida,
+    casa_digitada,
+    interpretar,
+)
 from xadrez3d.ui_terminal.modelos import linhas_bancada, linhas_modelos
 from xadrez3d.ui_terminal.sessao import Forca, Sessao, tutor_da_config
 
@@ -52,11 +61,13 @@ class JogoTerminal:
         comentar_inicio: Callable[[], str | None] | None = None,
         comentar_lance_ia: ComentarLance | None = None,
         resumir: Callable[[], list[str] | None] | None = None,
+        assistente: Assistente | None = None,
         ascii: bool = False,
         fen: str | None = None,
     ) -> None:
         """`comentar_*`: falas da IA (personalidade). `resumir`: resumo pós-partida, oferecido
-        depois da análise; devolve None se a partida não foi analisada."""
+        depois da análise; devolve None se a partida não foi analisada. `assistente`: liga
+        o modo iniciante (destinos, avisos, dicas, táticas, explicações)."""
         self.forca = forca
         self.cor_jogador = cor_jogador
         self.pasta_partidas = pasta_partidas
@@ -70,7 +81,10 @@ class JogoTerminal:
         self.comentar_inicio = comentar_inicio
         self.comentar_lance_ia = comentar_lance_ia
         self.resumir = resumir
+        self.assistente = assistente
         self.ascii = ascii
+        self.selecionada: chess.Square | None = None
+        """Peça escolhida no modo iniciante (digitando a casa dela)."""
 
         nome_ia = forca.descricao
         self.partida = Partida(
@@ -100,8 +114,13 @@ class JogoTerminal:
 
     def _ajuda(self) -> None:
         self.saida("Digite um lance em SAN (e4, Nf3, O-O, exd5, e8=Q) ou UCI (e2e4, g1f3).")
+        if self.assistente:
+            self.saida(
+                "Modo iniciante: digite a casa de uma peça sua (ex.: e2) para ver para onde ela "
+                "pode ir; depois, a casa de destino."
+            )
         for nome, descricao in COMANDOS.items():
-            self.saida(f"  {nome:<9} {descricao}")
+            self.saida(f"  {nome:<12} {descricao}")
 
     def _listar_lances(self) -> None:
         t = self.partida.tabuleiro
@@ -134,6 +153,88 @@ class JogoTerminal:
         self.saida(f"IA jogou {san}")
         if self.comentar_lance_ia:
             self._fala_da_ia(self.comentar_lance_ia(antes, lance))
+        if self.assistente:
+            for linha in self.assistente.taticas(antes, lance, self.cor_jogador):
+                self.saida(linha)
+
+    def _jogar(self, lance: chess.Move) -> bool:
+        """Joga o lance do jogador. No modo iniciante, pede confirmação se ele for perigoso
+        e aponta as táticas que ele criou. Devolve False se o jogador quer sair."""
+        antes = self.partida.tabuleiro
+        if self.assistente:
+            aviso = self.assistente.aviso(antes, lance)
+            if aviso:
+                self.saida(aviso)
+                try:
+                    resposta = self.entrada("Jogar mesmo assim? [s/N]: ")
+                except (EOFError, KeyboardInterrupt):
+                    self.saida("")
+                    return False
+                if resposta.strip().lower() not in ("s", "sim"):
+                    self.saida("Lance cancelado. Escolha outro (ou digite 'dica').")
+                    return True
+        try:
+            self.partida.fazer_lance(lance)
+        except LanceIlegal as e:  # não deveria acontecer: a entrada já valida
+            self.saida(f"Lance ilegal: {e}")
+            return True
+        self.selecionada = None
+        if self.assistente:
+            for linha in self.assistente.taticas(antes, lance, self.cor_jogador):
+                self.saida(linha)
+        return True
+
+    def _casa_no_modo_iniciante(self, casa: chess.Square) -> bool | None:
+        """Trata uma casa digitada no modo iniciante: escolhe a peça ou joga para o destino.
+
+        None: a casa não é uma escolha (segue como lance, ex.: 'e4' de peão). Senão, o
+        retorno de `_jogar` (ou True se só mostrou os destinos)."""
+        assert self.assistente is not None
+        t = self.partida.tabuleiro
+        peca = t.piece_at(casa)
+        if peca is not None and peca.color == self.cor_jogador:
+            self.selecionada = casa
+            for linha in self.assistente.destinos(t, casa):
+                self.saida(linha)
+            return True
+        if self.selecionada is None:
+            return None
+        lance = self.assistente.lance_escolhido(t, self.selecionada, casa)
+        if lance is None:
+            self.saida(
+                f"A peça de {chess.square_name(self.selecionada)} não pode ir para "
+                f"{chess.square_name(casa)}. Digite um dos destinos, outra peça sua ou um lance."
+            )
+            return True
+        return self._jogar(lance)
+
+    def _glossario(self, termo: str) -> None:
+        if not termo:
+            self.saida(f"Termos: {glossario.lista_de_termos()}.")
+            self.saida("Digite 'glossario' e o termo (ex.: glossario roque).")
+            return
+        verbete = glossario.buscar(termo)
+        if verbete is None:
+            self.saida(f"Não conheço '{termo}'. Termos: {glossario.lista_de_termos()}.")
+            return
+        linhas = glossario.linhas_verbete(verbete)
+        self.saida(linhas[0])
+        exemplo = chess.Board(verbete.fen)
+        self.saida(desenhar_tabuleiro(exemplo, exemplo.turn, ascii=self.ascii))
+        for linha in linhas[1:]:
+            self.saida(linha)
+
+    def _comando_iniciante(self, nome: str) -> None:
+        if self.assistente is None:
+            self.saida("Esse comando é do modo iniciante: rode o jogo com 'xadrez --iniciante'.")
+            return
+        t = self.partida.tabuleiro
+        if nome == "dica":
+            linhas = self.assistente.dica(t)
+        else:
+            linhas = self.assistente.explicar_lance_ia(t, not self.cor_jogador)
+        for linha in linhas:
+            self.saida(linha)
 
     def _oferecer_resumo(self) -> None:
         try:
@@ -155,6 +256,11 @@ class JogoTerminal:
         except (EOFError, KeyboardInterrupt):
             self.saida("")
             return False
+        casa = casa_digitada(texto) if self.assistente else None
+        if casa is not None:
+            tratado = self._casa_no_modo_iniciante(casa)
+            if tratado is not None:
+                return tratado
         try:
             resultado = interpretar(self.partida.tabuleiro, texto)
         except EntradaInvalida as e:
@@ -165,7 +271,12 @@ class JogoTerminal:
             if resultado.nome == "sair":
                 return False
             if resultado.nome == "desfazer":
+                self.selecionada = None
                 self._desfazer()  # o laço redesenha o tabuleiro porque o histórico mudou
+            elif resultado.nome in ("dica", "explicar"):
+                self._comando_iniciante(resultado.nome)
+            elif resultado.nome == "glossario":
+                self._glossario(resultado.argumento)
             elif resultado.nome == "lances":
                 self._listar_lances()
             elif resultado.nome == "ajuda":
@@ -176,11 +287,7 @@ class JogoTerminal:
                     self.saida(linha)
             return True
 
-        try:
-            self.partida.fazer_lance(resultado)
-        except LanceIlegal as e:  # não deveria acontecer: interpretar já valida
-            self.saida(f"Lance ilegal: {e}")
-        return True
+        return self._jogar(resultado)
 
     # ------------------------------------------------------------------ laço
 
@@ -289,10 +396,28 @@ def main(argv: list[str] | None = None) -> None:
         metavar="NOME",
         help="compara modelos do tutor com casos fixos e sai (sem nomes: os da configuração)",
     )
+    parser.add_argument(
+        "--iniciante",
+        action="store_true",
+        help="modo iniciante: destinos das peças, avisos, dicas, táticas e explicações",
+    )
+    parser.add_argument(
+        "--exemplo",
+        metavar="TERMO",
+        help="começa da posição de exemplo de um termo do glossário (ex.: roque), no modo "
+        "iniciante",
+    )
     args = parser.parse_args(argv)
     nivel_arg = _ler_nivel(args.nivel) if args.nivel else False
     if args.nivel and nivel_arg is False:
         parser.error("--nivel deve ser de 1 a 5, ou A")
+    verbete = None
+    if args.exemplo:
+        verbete = glossario.buscar(args.exemplo)
+        if verbete is None:
+            parser.error(
+                f"--exemplo: não conheço '{args.exemplo}'. Termos: {glossario.lista_de_termos()}"
+            )
 
     # No Windows, a saída redirecionada pode não ser UTF-8; evita erro com as peças Unicode.
     if hasattr(sys.stdout, "reconfigure"):
@@ -324,7 +449,9 @@ def main(argv: list[str] | None = None) -> None:
         sessao.aquecer_tutor()  # o modelo carrega enquanto o jogador escolhe nível e cor
         try:
             nivel = nivel_arg if args.nivel else _perguntar_nivel(input, print)
-            if args.cor:
+            if verbete is not None:  # no exemplo, o jogador faz a jogada: joga com quem tem a vez
+                cor = chess.Board(verbete.fen).turn
+            elif args.cor:
                 cor = chess.WHITE if args.cor == "brancas" else chess.BLACK
             else:
                 cor = _perguntar_cor(input, print)
@@ -332,24 +459,55 @@ def main(argv: list[str] | None = None) -> None:
             print()
             return
 
+        iniciante = args.iniciante or verbete is not None or config.iniciante.ligado
+        avaliador = _avaliador_do_iniciante(config) if iniciante else None
+        assistente = (
+            Assistente(avaliador, sessao.tutor, config.iniciante, memoria) if avaliador else None
+        )
+        if verbete is not None:
+            for linha in glossario.linhas_verbete(verbete)[:-1]:
+                print(linha)
+            print()
+
         forca = sessao.forca(nivel)
         personalidade = sessao.personalidade()
-        JogoTerminal(
-            forca=forca,
-            cor_jogador=cor,
-            pasta_partidas=config.pasta_partidas,
-            memoria=sessao.memoria_para_motor,
-            ao_terminar=lambda p: sessao.ao_terminar(p, forca, not cor),
-            estatisticas=sessao.linhas_estatisticas,
-            comentar_inicio=(
-                (lambda: personalidade.inicio(forca.descricao)) if personalidade else None
-            ),
-            comentar_lance_ia=personalidade.depois_do_lance_da_ia if personalidade else None,
-            resumir=lambda: (
-                sessao.linhas_resumo(sessao.ultima_partida_id) if sessao.ultima_partida_id else None
-            ),
-            ascii=args.ascii,
-        ).rodar()
+        try:
+            JogoTerminal(
+                forca=forca,
+                cor_jogador=cor,
+                pasta_partidas=config.pasta_partidas,
+                entrada=input,
+                memoria=sessao.memoria_para_motor,
+                ao_terminar=lambda p: sessao.ao_terminar(p, forca, not cor),
+                estatisticas=sessao.linhas_estatisticas,
+                comentar_inicio=(
+                    (lambda: personalidade.inicio(forca.descricao)) if personalidade else None
+                ),
+                comentar_lance_ia=personalidade.depois_do_lance_da_ia if personalidade else None,
+                resumir=lambda: (
+                    sessao.linhas_resumo(sessao.ultima_partida_id)
+                    if sessao.ultima_partida_id
+                    else None
+                ),
+                assistente=assistente,
+                ascii=args.ascii,
+                fen=verbete.fen if verbete else None,
+            ).rodar()
+        finally:
+            fechar = getattr(avaliador, "fechar", None)
+            if fechar:
+                fechar()
+        if assistente:
+            assistente.ligar_dicas(sessao.ultima_partida_id)
+
+
+def _avaliador_do_iniciante(config: Config) -> Avaliador:
+    """Stockfish em profundidade baixa; sem ele, o próprio motor (mais fraco, mas funciona)."""
+    try:
+        return AvaliadorStockfish(config.stockfish.caminho, config.iniciante.profundidade)
+    except (FileNotFoundError, OSError) as e:
+        print(f"Modo iniciante sem o Stockfish ({e}); as dicas e avisos usam o motor do jogo.")
+        return AvaliadorDoMotor()
 
 
 if __name__ == "__main__":

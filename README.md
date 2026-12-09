@@ -36,9 +36,24 @@ xadrez --nivel A                       # "IA que aprende": começa fraca e sobe 
 xadrez --ascii                         # peças em letras, se o terminal não mostrar ♔♕♖
 xadrez --estatisticas                  # erros graves da IA por partida e lições
 xadrez --resumo                        # resumo explicado da última partida (ou --resumo N)
+xadrez --iniciante                     # modo iniciante (abaixo)
+xadrez --exemplo roque                 # começa na posição de exemplo de um termo do glossário
 ```
 
-Lances em SAN (`e4`, `Nf3`, `O-O`, `exd5`, `e8=Q`) ou UCI (`e2e4`, `g1f3`). Comandos: `lances`, `desfazer`, `estatisticas`, `ajuda`, `sair`. As partidas ficam salvas em PGN em `data/partidas/`.
+Lances em SAN (`e4`, `Nf3`, `O-O`, `exd5`, `e8=Q`) ou UCI (`e2e4`, `g1f3`). Comandos: `lances`, `desfazer`, `estatisticas`, `glossario [termo]`, `ajuda`, `sair`. As partidas ficam salvas em PGN em `data/partidas/`.
+
+### Modo iniciante
+
+Para quem está aprendendo. Liga com `xadrez --iniciante`, ou para sempre com `ligado = true` em `[iniciante]` no `config.toml`.
+
+- **Escolher a peça:** digite a casa de uma peça sua (`e1`) e o jogo lista para onde ela pode ir, marcando captura, xeque, roque, en passant e promoção. Depois, digite a casa de destino (`g1`).
+- **Aviso:** antes de um lance que entrega peça ou permite mate, o jogo pergunta "Tem certeza?". Desligue com `avisos = false`.
+- **`dica`:** a primeira aponta a peça, a segunda o tipo de ideia, a terceira o lance exato. As dicas usadas aparecem em `estatisticas`.
+- **Táticas:** quando acontece um garfo, cravada, espeto ou ataque descoberto (seu ou da IA), o jogo aponta e explica. Desligue com `taticas = false`.
+- **`explicar`:** explica o último lance da IA.
+- **`glossario`:** roque, en passant, promoção, xeque, xeque-mate, afogamento e as táticas, cada um com um tabuleiro de exemplo. Para praticar, use `xadrez --exemplo TERMO`.
+
+Os avisos e as dicas usam o Stockfish em profundidade baixa (`profundidade` em `[iniciante]`). Sem o Stockfish, usam o próprio motor do jogo. O LLM só escreve as frases de explicação; sem o Ollama, o modo iniciante funciona igual, com textos prontos.
 
 ## Como a IA aprende
 

@@ -48,6 +48,24 @@ def avaliacao_de_fim(tabuleiro: chess.Board) -> Avaliacao | None:
     return None
 
 
+class AvaliadorComCache:
+    """Guarda as avaliações por posição (FEN), para não avaliar duas vezes a mesma posição
+    durante a partida (aviso, dica e explicação olham as mesmas posições)."""
+
+    def __init__(self, avaliador: Avaliador, maximo: int = 512) -> None:
+        self.avaliador = avaliador
+        self.maximo = maximo
+        self._cache: dict[str, Avaliacao] = {}
+
+    def avaliar(self, tabuleiro: chess.Board) -> Avaliacao:
+        chave = tabuleiro.fen()
+        if chave not in self._cache:
+            if len(self._cache) >= self.maximo:
+                self._cache.pop(next(iter(self._cache)))  # sai a mais antiga
+            self._cache[chave] = self.avaliador.avaliar(tabuleiro)
+        return self._cache[chave]
+
+
 class AvaliadorStockfish:
     """Abre o Stockfish uma vez e avalia posições na profundidade pedida.
 

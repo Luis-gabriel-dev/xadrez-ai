@@ -177,6 +177,30 @@ class Tutor:
             return Explicacao(fatos, fatos.texto_padrao(), do_llm=False)
         return Explicacao(fatos, texto, do_llm=True)
 
+    def comentar_fatos(
+        self,
+        fatos: str,
+        *,
+        pedido: str,
+        tamanho: str = "1 ou 2 frases",
+        max_frases: int = 2,
+        timeout_s: float | None = None,
+    ) -> str | None:
+        """Texto curto sobre `fatos` (modo iniciante: dica, tática, lance da IA).
+
+        Só valem os lances, casas, peças e cores que aparecem nos próprios fatos. None sem
+        LLM ou com a resposta recusada: quem chama mostra o texto padrão."""
+        return self._gerar(
+            prompts.montar("explicar_fatos", pedido=pedido, fatos=fatos, tamanho=tamanho),
+            sistema="sistema_professor",
+            lances=set(lances_citados(fatos)),
+            casas=set(casas_citadas(fatos)),
+            max_frases=max_frases,
+            max_caracteres=160 * max_frases,
+            timeout_s=timeout_s,
+            proibidas=palavras_fora_dos_fatos(fatos),
+        )
+
     # ------------------------------------------------------------------ resumo pós-partida
 
     def resumo(

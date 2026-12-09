@@ -46,3 +46,12 @@ momentos_resumo = 3              # momentos decisivos no resumo pós-partida
 
 [dados]
 pasta = "data"
+
+[iniciante]
+# Modo iniciante (Fase 4): lances possíveis de cada peça, aviso antes de um lance ruim,
+# dicas em 3 níveis, glossário, táticas apontadas e explicação do lance da IA.
+ligado = false          # também dá para ligar só numa partida: xadrez --iniciante
+avisos = true           # "Tem certeza?" antes de entregar uma peça ou permitir mate
+taticas = true          # aponta garfos, cravadas, espetos e ataques descobertos
+profundidade = 12       # Stockfish durante a partida (rápido; a análise do fim usa a de cima)
+limiar_aviso_cp = 200   # perda mínima (centipeões) para o aviso do Stockfish

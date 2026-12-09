@@ -267,6 +267,10 @@ class Sessao:
             for licao in licoes[-5:]:
                 tipo = NOMES_TIPOS.get(licao.tipo, licao.tipo)
                 linhas.append(f'  {licao.criada_em[:10]} ({tipo}): "{licao.texto}"')
+        dicas = self.memoria.dicas_por_nivel()
+        if dicas:
+            por_nivel = ", ".join(f"nível {n}: {dicas[n]}" for n in sorted(dicas))
+            linhas.append(f"Dicas pedidas no modo iniciante: {sum(dicas.values())} ({por_nivel}).")
         return linhas
 
 
