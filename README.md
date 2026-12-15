@@ -25,6 +25,21 @@ caminho = "C:/caminho/para/stockfish.exe"
 pytest
 ```
 
+## Jogar em 3D
+
+Com o `.venv` ativado:
+
+```bash
+xadrez-3d                              # tela inicial: cor, nível e modo iniciante
+xadrez-3d --nivel 2 --cor pretas       # direto para a partida
+xadrez-3d --iniciante                  # já com o modo iniciante ligado
+xadrez-3d --exemplo en_passant         # começa na posição de exemplo de um termo do glossário
+```
+
+Clique na peça e depois no destino. As cores dos destinos: verde é lance normal, vermelho é captura, azul é roque e roxo é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro) e Encerrar partida. As falas da IA e as explicações do tutor aparecem no balão, embaixo. No fim da partida, a tela mostra a análise do Stockfish e oferece o resumo explicado.
+
+O mesmo jogo existe no terminal (abaixo). As duas interfaces usam a mesma memória, a mesma análise e o mesmo tutor.
+
 ## Jogar no terminal
 
 Com o `.venv` ativado:

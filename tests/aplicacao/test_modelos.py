@@ -1,7 +1,7 @@
 from dataclasses import replace
 
+from xadrez3d.aplicacao.modelos import cliente_da_config, linhas_bancada, linhas_modelos
 from xadrez3d.config import carregar_config
-from xadrez3d.ui_terminal.modelos import cliente_da_config, linhas_bancada, linhas_modelos
 
 from ..tutor.cliente_falso import ClienteFalso
 

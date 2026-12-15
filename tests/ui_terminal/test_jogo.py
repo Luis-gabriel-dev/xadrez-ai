@@ -5,10 +5,10 @@ import random
 import chess
 import chess.pgn
 
+from xadrez3d.aplicacao.sessao import Forca
 from xadrez3d.core.partida import MotivoFim
 from xadrez3d.engine.niveis import parametros_do_nivel
 from xadrez3d.ui_terminal.jogo import JogoTerminal
-from xadrez3d.ui_terminal.sessao import Forca
 
 NIVEL_1 = Forca("fixo", 1, parametros_do_nivel(1))
 
@@ -327,9 +327,9 @@ def test_main_modelos_e_bancada(monkeypatch, capsys):
 
 
 def assistente_de_teste(avaliador=None, **config):
+    from xadrez3d.aplicacao.assistente import Assistente
     from xadrez3d.config import ConfigIniciante
     from xadrez3d.tutor.tutor import Tutor
-    from xadrez3d.ui_terminal.assistente import Assistente
 
     from ..analysis.avaliador_falso import AvaliadorFalso
 

@@ -10,14 +10,16 @@ from pathlib import Path
 
 import chess
 
-from xadrez3d.analysis.avaliador import Avaliador, AvaliadorStockfish
+from xadrez3d.analysis.avaliador import Avaliador
+from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
+from xadrez3d.aplicacao.modelos import linhas_bancada, linhas_modelos
+from xadrez3d.aplicacao.sessao import Forca, Sessao, tutor_da_config
 from xadrez3d.config import Config, carregar_config
 from xadrez3d.core.partida import FimDeJogo, LanceIlegal, Partida
 from xadrez3d.engine.motor import FonteDeErros, escolher_lance
 from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS, ParametrosForca
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.tutor import glossario
-from xadrez3d.ui_terminal.assistente import Assistente, AvaliadorDoMotor
 from xadrez3d.ui_terminal.desenho import desenhar_tabuleiro
 from xadrez3d.ui_terminal.entrada import (
     COMANDOS,
@@ -26,8 +28,6 @@ from xadrez3d.ui_terminal.entrada import (
     casa_digitada,
     interpretar,
 )
-from xadrez3d.ui_terminal.modelos import linhas_bancada, linhas_modelos
-from xadrez3d.ui_terminal.sessao import Forca, Sessao, tutor_da_config
 
 Entrada = Callable[[str], str]
 Saida = Callable[[str], None]
@@ -502,12 +502,10 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _avaliador_do_iniciante(config: Config) -> Avaliador:
-    """Stockfish em profundidade baixa; sem ele, o próprio motor (mais fraco, mas funciona)."""
-    try:
-        return AvaliadorStockfish(config.stockfish.caminho, config.iniciante.profundidade)
-    except (FileNotFoundError, OSError) as e:
-        print(f"Modo iniciante sem o Stockfish ({e}); as dicas e avisos usam o motor do jogo.")
-        return AvaliadorDoMotor()
+    avaliador, aviso = avaliador_do_iniciante(config)
+    if aviso:
+        print(aviso)
+    return avaliador
 
 
 if __name__ == "__main__":

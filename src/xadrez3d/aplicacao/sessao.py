@@ -14,13 +14,13 @@ import chess
 from xadrez3d.analysis.analisador import Limiares
 from xadrez3d.analysis.avaliador import Avaliador, AvaliadorStockfish
 from xadrez3d.analysis.pos_partida import registrar_e_analisar
+from xadrez3d.aplicacao.modelos import cliente_da_config
 from xadrez3d.config import Config
 from xadrez3d.core.partida import Partida
 from xadrez3d.engine import aprendizado
 from xadrez3d.engine.niveis import NOMES_NIVEIS, ParametrosForca, parametros_do_nivel
 from xadrez3d.memory.banco import EstatisticaPartida, Memoria
 from xadrez3d.tutor import Personalidade, Tutor
-from xadrez3d.ui_terminal.modelos import cliente_da_config
 
 NOMES_TIPOS = {
     "mate_nao_visto": "mate não visto",
@@ -78,6 +78,8 @@ class Sessao:
         """Id da partida analisada pelo último `ao_terminar` (None se não analisou)."""
         self.aquecimento: threading.Thread | None = None
         """A última thread que carregou o modelo do tutor."""
+        self._avaliador_em_uso: Avaliador | None = None
+        """O Stockfish da análise que está rodando, para `interromper()` poder fechá-lo."""
 
     def _stockfish(self) -> Avaliador:
         return AvaliadorStockfish(self.config.stockfish.caminho, self.config.stockfish.profundidade)
@@ -131,6 +133,7 @@ class Sessao:
             avaliador = self._criar_avaliador()
         except (FileNotFoundError, OSError) as e:
             return [f"Partida não analisada: {e}"]
+        self._avaliador_em_uso = avaliador
 
         an = self.config.analise
         try:
@@ -146,9 +149,8 @@ class Sessao:
                 limiares=Limiares(an.imprecisao, an.erro, an.erro_grave),
             )
         finally:
-            fechar = getattr(avaliador, "fechar", None)
-            if fechar:
-                fechar()
+            self._avaliador_em_uso = None
+            _fechar(avaliador)
 
         c = resumo.contagem()
         linhas = [
@@ -191,6 +193,15 @@ class Sessao:
             tipo = NOMES_TIPOS.get(licao.tipo, licao.tipo)
             linhas.append(f'Nova lição da IA ({tipo}): "{licao.texto}"')
         return linhas
+
+    def interromper(self) -> None:
+        """Fecha o Stockfish de uma análise em andamento (ao sair do jogo no meio dela).
+
+        Sem isso, o processo não termina: o python-chess segura a saída enquanto houver
+        um motor aberto."""
+        avaliador, self._avaliador_em_uso = self._avaliador_em_uso, None
+        if avaliador is not None:
+            _fechar(avaliador)
 
     # ------------------------------------------------------------------ resumo
 
@@ -272,6 +283,15 @@ class Sessao:
             por_nivel = ", ".join(f"nível {n}: {dicas[n]}" for n in sorted(dicas))
             linhas.append(f"Dicas pedidas no modo iniciante: {sum(dicas.values())} ({por_nivel}).")
         return linhas
+
+
+def _fechar(avaliador: Avaliador) -> None:
+    fechar = getattr(avaliador, "fechar", None)
+    if fechar is not None:
+        try:
+            fechar()
+        except Exception:  # já fechado, ou fechado por `interromper` no meio da análise
+            pass
 
 
 def _por_100(stats: list[EstatisticaPartida]) -> float:

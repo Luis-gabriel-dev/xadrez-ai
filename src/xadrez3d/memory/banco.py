@@ -237,7 +237,9 @@ class Memoria:
     def __init__(self, caminho: str | Path) -> None:
         if str(caminho) != ":memory:":
             Path(caminho).parent.mkdir(parents=True, exist_ok=True)
-        self._con = sqlite3.connect(str(caminho))
+        # A interface 3D usa o banco numa thread de trabalho (uma só, que serializa tudo),
+        # criada depois da conexão; a thread da tela nunca toca no banco.
+        self._con = sqlite3.connect(str(caminho), check_same_thread=False)
         self._con.row_factory = sqlite3.Row
         self._con.execute("PRAGMA foreign_keys = ON")
         self.migrar()

@@ -2,8 +2,8 @@
 
 As regras moram em `analysis/` (perigo, táticas) e os textos em `tutor/`; aqui só se
 decide quando chamar cada um. O avaliador é o Stockfish em profundidade baixa; sem ele,
-o próprio motor faz o papel (por isso este adaptador mora na interface: o `tutor/` não
-importa o `engine/`).
+o próprio motor faz o papel (por isso este adaptador mora aqui, e não no `tutor/`, que
+não importa o `engine/`). Usado pelas duas interfaces.
 """
 
 from __future__ import annotations
@@ -15,11 +15,12 @@ from xadrez3d.analysis.avaliador import (
     Avaliacao,
     Avaliador,
     AvaliadorComCache,
+    AvaliadorStockfish,
     avaliacao_de_fim,
 )
 from xadrez3d.analysis.perigo import perigo_do_lance
 from xadrez3d.analysis.taticas import taticas_do_lance
-from xadrez3d.config import ConfigIniciante
+from xadrez3d.config import Config, ConfigIniciante
 from xadrez3d.engine.busca import buscar
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.tutor import glossario
@@ -55,6 +56,17 @@ class AvaliadorDoMotor:
         return Avaliacao(nota, r.melhor)
 
 
+def avaliador_do_iniciante(config: Config) -> tuple[Avaliador, str | None]:
+    """Stockfish em profundidade baixa; sem ele, o próprio motor (mais fraco, mas funciona).
+
+    Devolve também o aviso para mostrar ao jogador quando o Stockfish não abriu."""
+    try:
+        return AvaliadorStockfish(config.stockfish.caminho, config.iniciante.profundidade), None
+    except (FileNotFoundError, OSError) as e:
+        aviso = f"Modo iniciante sem o Stockfish ({e}); as dicas e avisos usam o motor do jogo."
+        return AvaliadorDoMotor(), aviso
+
+
 class Assistente:
     def __init__(
         self,
@@ -76,8 +88,10 @@ class Assistente:
 
     # ------------------------------------------------------------------ lances possíveis
 
-    def destinos(self, tabuleiro: chess.Board, casa: chess.Square) -> list[str]:
-        return texto_destinos(tabuleiro, casa)
+    def destinos(
+        self, tabuleiro: chess.Board, casa: chess.Square, digitando: bool = True
+    ) -> list[str]:
+        return texto_destinos(tabuleiro, casa, digitando)
 
     def lance_escolhido(
         self, tabuleiro: chess.Board, origem: chess.Square, destino: chess.Square
@@ -99,7 +113,7 @@ class Assistente:
 
     # ------------------------------------------------------------------ dicas
 
-    def dica(self, tabuleiro: chess.Board) -> list[str]:
+    def dica(self, tabuleiro: chess.Board, digitando: bool = True) -> list[str]:
         """A próxima dica para esta posição: 'dica' repetida sobe do nível 1 ao 3."""
         melhor = self.avaliador.avaliar(tabuleiro).melhor_lance
         if melhor is None or melhor not in tabuleiro.legal_moves:
@@ -112,11 +126,18 @@ class Assistente:
         if nivel == 1:
             return [
                 f"Dica 1 de 3: {dica_nivel_1(tabuleiro, melhor)}",
-                "(Digite 'dica' de novo para uma dica maior.)",
+                "(Digite 'dica' de novo para uma dica maior.)"
+                if digitando
+                else "(Clique em Dica de novo para uma dica maior.)",
             ]
         if nivel == 2:
             ideia = dica_nivel_2(tabuleiro, melhor, taticas_do_lance(tabuleiro, melhor))
-            return [f"Dica 2 de 3: {ideia}", "(Mais uma 'dica' mostra o lance.)"]
+            mais = (
+                "(Mais uma 'dica' mostra o lance.)"
+                if digitando
+                else "(Mais um clique em Dica mostra o lance.)"
+            )
+            return [f"Dica 2 de 3: {ideia}", mais]
         linhas = [f"Dica 3 de 3: {dica_nivel_3(tabuleiro, melhor)}"]
         fatos = self._fatos_do_lance_sugerido(tabuleiro, melhor)
         frase = self.tutor.comentar_fatos(
@@ -147,31 +168,47 @@ class Assistente:
     # ------------------------------------------------------------------ táticas
 
     def taticas(self, antes: chess.Board, lance: chess.Move, cor_jogador: chess.Color) -> list[str]:
-        """Aponta as táticas que `lance` criou ("Boa: garfo!" ou "Cuidado: garfo!")."""
+        """Aponta as táticas que `lance` criou ("Boa: garfo!" ou "Cuidado: garfo!"), cada uma
+        seguida da frase do LLM, se houver."""
+        linhas = []
+        for texto, quem, tipo in self.textos_das_taticas(antes, lance, cor_jogador):
+            linhas.append(texto)
+            frase = self.frase_da_tatica(texto, quem, tipo)
+            if frase:
+                linhas.append(f"  {frase}")
+        return linhas
+
+    def textos_das_taticas(
+        self, antes: chess.Board, lance: chess.Move, cor_jogador: chess.Color
+    ) -> list[tuple[str, str, str]]:
+        """(texto, quem fez, tipo) de cada tática, só com regras: instantâneo, sem o LLM."""
         if not self.config.taticas:
             return []
         depois = antes.copy(stack=False)
         depois.push(lance)
-        linhas = []
-        for t in taticas_do_lance(antes, lance):
-            texto = texto_tatica(depois, t, sua=t.cor == cor_jogador)
-            linhas.append(texto)
-            verbete = glossario.buscar(t.tipo)
-            definicao = f"\n- Definição: {verbete.texto}" if verbete else ""
-            quem = "o jogador" if t.cor == cor_jogador else "a IA"
-            frase = self.tutor.comentar_fatos(
-                f"- Quem fez a tática: {quem}.\n- O que aconteceu: {texto}{definicao}",
-                pedido=(
-                    "Explique para um iniciante, em 1 frase, por que essa tática é perigosa "
-                    "para quem a sofre."
-                ),
-                tamanho="1 frase",
-                max_frases=1,
-                timeout_s=self.timeout_llm_s,
+        return [
+            (
+                texto_tatica(depois, t, sua=t.cor == cor_jogador),
+                "o jogador" if t.cor == cor_jogador else "a IA",
+                t.tipo,
             )
-            if frase:
-                linhas.append(f"  {frase}")
-        return linhas
+            for t in taticas_do_lance(antes, lance)
+        ]
+
+    def frase_da_tatica(self, texto: str, quem: str, tipo: str) -> str | None:
+        """Uma frase do LLM sobre a tática (lenta: chame fora da thread da tela)."""
+        verbete = glossario.buscar(tipo)
+        definicao = f"\n- Definição: {verbete.texto}" if verbete else ""
+        return self.tutor.comentar_fatos(
+            f"- Quem fez a tática: {quem}.\n- O que aconteceu: {texto}{definicao}",
+            pedido=(
+                "Explique para um iniciante, em 1 frase, por que essa tática é perigosa "
+                "para quem a sofre."
+            ),
+            tamanho="1 frase",
+            max_frases=1,
+            timeout_s=self.timeout_llm_s,
+        )
 
     # ------------------------------------------------------------------ explicar o lance da IA
 

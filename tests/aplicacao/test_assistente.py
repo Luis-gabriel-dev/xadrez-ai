@@ -2,10 +2,10 @@ import chess
 import pytest
 
 from xadrez3d.analysis.avaliador import MATE_CP
+from xadrez3d.aplicacao.assistente import Assistente, AvaliadorDoMotor
 from xadrez3d.config import ConfigIniciante
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.tutor.tutor import Tutor
-from xadrez3d.ui_terminal.assistente import Assistente, AvaliadorDoMotor
 
 from ..analysis.avaliador_falso import AvaliadorFalso
 from ..tutor.cliente_falso import ClienteFalso
@@ -158,3 +158,12 @@ def test_explicar_erro_da_ia_usa_o_melhor_lance():
     linhas = criar(av).explicar_lance_ia(b, chess.WHITE)
     assert linhas[0] == "A IA jogou Bc4, e não foi um bom lance:"
     assert "Bd3" in linhas[1]  # o texto padrão cita o melhor lance da análise
+
+
+def test_dica_para_quem_clica():
+    b = chess.Board()
+    av = AvaliadorFalso()
+    av.definir(b, 30, "g1f3")
+    a = criar(av)
+    assert a.dica(b, digitando=False)[1] == "(Clique em Dica de novo para uma dica maior.)"
+    assert a.dica(b, digitando=False)[1] == "(Mais um clique em Dica mostra o lance.)"

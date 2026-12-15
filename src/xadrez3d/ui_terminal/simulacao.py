@@ -21,12 +21,12 @@ from pathlib import Path
 import chess
 
 from xadrez3d.analysis.avaliador import AvaliadorStockfish
+from xadrez3d.aplicacao.sessao import Sessao
 from xadrez3d.config import carregar_config
 from xadrez3d.core.partida import Partida
 from xadrez3d.engine.motor import escolher_lance
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.memory.chave import chave_posicao
-from xadrez3d.ui_terminal.sessao import Sessao
 
 LIMITE_MEIOS_LANCES = 200
 

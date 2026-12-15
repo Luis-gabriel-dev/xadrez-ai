@@ -2,11 +2,11 @@ import chess
 import pytest
 
 from xadrez3d.analysis.avaliador import MATE_CP
+from xadrez3d.aplicacao.sessao import Sessao
 from xadrez3d.config import carregar_config
 from xadrez3d.core.partida import Partida
 from xadrez3d.engine.niveis import parametros_do_nivel
 from xadrez3d.memory.banco import Memoria
-from xadrez3d.ui_terminal.sessao import Sessao
 
 from ..analysis.avaliador_falso import AvaliadorFalso
 
@@ -240,3 +240,32 @@ def test_aquecer_tutor_sem_llm_nao_faz_nada():
     with Memoria(":memory:") as mem:
         assert sessao_com_tutor(mem).aquecer_tutor() is None  # ClienteFalso não aquece
         assert Sessao(carregar_config(), mem).aquecer_tutor() is None  # sem cliente
+
+
+def test_interromper_fecha_o_stockfish_da_analise_em_andamento():
+    # Sair do jogo 3D no meio da análise: o Stockfish dela precisa ser fechado, senão o
+    # python-chess segura a saída do programa.
+    import threading
+
+    dentro, liberar, fechados = threading.Event(), threading.Event(), []
+
+    class AvaliadorLento(AvaliadorFalso):
+        def avaliar(self, tabuleiro):
+            dentro.set()
+            liberar.wait(5)
+            return super().avaliar(tabuleiro)
+
+        def fechar(self):
+            fechados.append(1)
+            liberar.set()
+
+    with Memoria(":memory:") as mem:
+        s = Sessao(carregar_config(), mem, criar_avaliador=AvaliadorLento)
+        t = threading.Thread(target=s.ao_terminar, args=(mate_do_louco(), s.forca(1), chess.WHITE))
+        t.start()
+        assert dentro.wait(5)
+        s.interromper()
+        t.join(10)
+        assert not t.is_alive()
+        assert fechados  # fechado por interromper (o finally não fecha de novo com erro)
+        s.interromper()  # sem análise rodando: não faz nada

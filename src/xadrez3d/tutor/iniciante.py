@@ -43,7 +43,7 @@ class Destino:
     """'f3', 'e5: captura o peão', 'g1: roque pequeno (...)'."""
 
 
-def _texto_destino(b: chess.Board, lance: chess.Move) -> str:
+def _texto_destino(b: chess.Board, lance: chess.Move, digitando: bool = True) -> str:
     casa = chess.square_name(lance.to_square)
     marcas: list[str] = []
     if b.is_castling(lance):
@@ -62,7 +62,12 @@ def _texto_destino(b: chess.Board, lance: chess.Move) -> str:
     elif b.is_capture(lance):
         marcas.append(f"captura {peca_com_artigo(b.piece_type_at(lance.to_square))}")
     if lance.promotion:
-        marcas.append(f"promoção: o peão vira dama (para outra peça, digite {casa}=N, =B ou =R)")
+        if digitando:
+            marcas.append(
+                f"promoção: o peão vira dama (para outra peça, digite {casa}=N, =B ou =R)"
+            )
+        else:
+            marcas.append("promoção: o peão vira dama, torre, bispo ou cavalo (você escolhe)")
     if b.gives_check(lance):
         depois = b.copy(stack=False)
         depois.push(lance)
@@ -70,7 +75,7 @@ def _texto_destino(b: chess.Board, lance: chess.Move) -> str:
     return f"{casa}: {', '.join(marcas)}" if marcas else casa
 
 
-def destinos(b: chess.Board, casa: chess.Square) -> list[Destino]:
+def destinos(b: chess.Board, casa: chess.Square, digitando: bool = True) -> list[Destino]:
     """Os lances legais da peça em `casa`, um por destino (a promoção conta como dama)."""
     vistos: dict[chess.Square, chess.Move] = {}
     for lance in b.legal_moves:
@@ -80,13 +85,15 @@ def destinos(b: chess.Board, casa: chess.Square) -> list[Destino]:
             continue
         vistos[lance.to_square] = lance
     ordenados = sorted(vistos.values(), key=lambda m: (chess.square_file(m.to_square), m.to_square))
-    return [Destino(m, _texto_destino(b, m)) for m in ordenados]
+    return [Destino(m, _texto_destino(b, m, digitando)) for m in ordenados]
 
 
-def texto_destinos(b: chess.Board, casa: chess.Square) -> list[str]:
-    """As linhas que o jogo mostra quando o jogador escolhe uma peça."""
+def texto_destinos(b: chess.Board, casa: chess.Square, digitando: bool = True) -> list[str]:
+    """As linhas que o jogo mostra quando o jogador escolhe uma peça.
+
+    `digitando`: o jogador digita o destino (terminal) ou clica nele (3D)."""
     nome = _na_casa(b, casa)
-    opcoes = destinos(b, casa)
+    opcoes = destinos(b, casa, digitando)
     if not opcoes:
         motivo = ""
         if b.is_pinned(b.turn, casa):
@@ -96,7 +103,10 @@ def texto_destinos(b: chess.Board, casa: chess.Square) -> list[str]:
         return [f"{nome[0].upper()}{nome[1:]} não tem lances agora.{motivo}"]
     linhas = [f"{nome[0].upper()}{nome[1:]} pode ir para:"]
     linhas += [f"  {d.texto}" for d in opcoes]
-    linhas.append("Digite a casa de destino (ou outra peça para trocar a escolha).")
+    if digitando:
+        linhas.append("Digite a casa de destino (ou outra peça para trocar a escolha).")
+    else:
+        linhas.append("Clique no destino (ou em outra peça sua).")
     return linhas
 
 

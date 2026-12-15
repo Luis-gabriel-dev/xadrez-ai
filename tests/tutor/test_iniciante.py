@@ -120,3 +120,12 @@ def test_texto_da_cravada_concorda_no_genero():
         "Boa: cravada! O bispo em b5 crava o cavalo em c6: ele não pode sair, "
         "porque deixaria o rei em e8 em xeque."
     )
+
+
+def test_destinos_para_quem_clica():
+    linhas = texto_destinos(
+        chess.Board("8/4P1k1/8/8/8/8/6K1/8 w - - 0 1"), chess.E7, digitando=False
+    )
+    assert linhas[1] == "  e8: promoção: o peão vira dama, torre, bispo ou cavalo (você escolhe)"
+    assert linhas[-1] == "Clique no destino (ou em outra peça sua)."
+    assert not any("digite" in linha.lower() for linha in linhas)
