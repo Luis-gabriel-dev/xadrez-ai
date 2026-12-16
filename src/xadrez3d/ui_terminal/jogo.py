@@ -15,6 +15,7 @@ from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
 from xadrez3d.aplicacao.modelos import linhas_bancada, linhas_modelos
 from xadrez3d.aplicacao.sessao import Forca, Sessao, tutor_da_config
 from xadrez3d.config import Config, carregar_config
+from xadrez3d.core.aberturas import nome_da_abertura
 from xadrez3d.core.partida import FimDeJogo, LanceIlegal, Partida
 from xadrez3d.engine.motor import FonteDeErros, escolher_lance
 from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS, ParametrosForca
@@ -98,6 +99,8 @@ class JogoTerminal:
             },
         )
         self.caminho_pgn: Path | None = None
+        self._abertura = nome_da_abertura(self.partida.tabuleiro)
+        """O último nome de abertura mostrado (só aparece de novo quando muda)."""
 
     # ------------------------------------------------------------------ exibição
 
@@ -111,6 +114,10 @@ class JogoTerminal:
             t.push(ultimo)
         if t.is_check():
             self.saida("Xeque!")
+        abertura = nome_da_abertura(t)
+        if abertura and abertura != self._abertura:
+            self.saida(f"Abertura: {abertura}.")
+        self._abertura = abertura
 
     def _ajuda(self) -> None:
         self.saida("Digite um lance em SAN (e4, Nf3, O-O, exd5, e8=Q) ou UCI (e2e4, g1f3).")

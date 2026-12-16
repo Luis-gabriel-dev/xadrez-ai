@@ -15,6 +15,7 @@ import chess
 
 from xadrez3d.aplicacao.assistente import Assistente
 from xadrez3d.aplicacao.sessao import Forca
+from xadrez3d.core.aberturas import nome_da_abertura
 from xadrez3d.core.partida import FimDeJogo, Partida
 from xadrez3d.engine.motor import FonteDeErros, escolher_lance
 from xadrez3d.engine.niveis import ParametrosForca
@@ -141,6 +142,8 @@ class Controlador:
         self.caminho_pgn: Path | None = None
         self._geracao = 0
         """Muda no desfazer, para descartar um resultado que chegue atrasado."""
+        self.abertura: str | None = nome_da_abertura(self.tabuleiro)
+        """Nome da abertura da partida, pelo livro (um dado, não vem do LLM)."""
 
     # ------------------------------------------------------------------ leitura
 
@@ -283,6 +286,10 @@ class Controlador:
         self.ultimo = (antes, lance)
         self.versao += 1
         self._limpar_selecao()
+        nome = nome_da_abertura(self.tabuleiro)
+        if nome and nome != self.abertura:
+            self._dizer(f"Abertura: {nome}.", "info")
+        self.abertura = nome
         return antes
 
     def _taticas(self, antes: chess.Board, lance: chess.Move) -> None:
@@ -361,6 +368,7 @@ class Controlador:
         self._limpar_selecao()
         self.ultimo = None
         self.versao += 1
+        self.abertura = nome_da_abertura(self.tabuleiro)
         return True
 
     def pedir_dica(self) -> None:

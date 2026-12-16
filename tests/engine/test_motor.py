@@ -1,4 +1,5 @@
 import random
+from dataclasses import replace
 
 import chess
 import pytest
@@ -47,8 +48,12 @@ def test_nivel_1_varia_com_seeds_diferentes():
 
 
 def test_nivel_4_e_deterministico():
+    # A busca do nível 4 não tem sorteio (o livro de aberturas, que tem, fica desligado).
     b = chess.Board("r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4")
-    assert escolher_lance(b, 4, random.Random(1)) == escolher_lance(b, 4, random.Random(2))
+    params = replace(NIVEIS[4], lances_livro=0)
+    assert escolher_lance(b, params, random.Random(1)) == escolher_lance(
+        b, params, random.Random(2)
+    )
 
 
 def test_nivel_4_nao_entrega_a_dama():

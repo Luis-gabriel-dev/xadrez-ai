@@ -291,3 +291,15 @@ def test_destinos_simples_numa_linha_so(tarefas):
     assert c.texto_selecao[1] == "  a2, a3, a4, a6, a7, a8, b1, c1, d1, f1"
     assert "  a5: xeque" in c.texto_selecao and "  e1: xeque" in c.texto_selecao
     assert c.texto_selecao[-1] == "Clique no destino (ou em outra peça sua)."
+
+
+def test_nome_da_abertura_vira_mensagem(tarefas):
+    c = criar(tarefas, "c7c5", "d7d6")
+    clicar(c, "e2", "e4")
+    assert c.abertura == "Defesa Siciliana"
+    clicar(c, "g1", "f3")
+    infos = [m.texto for m in c.mensagens if m.tipo == "info"]
+    assert infos == ["Abertura: Abertura do Peão do Rei.", "Abertura: Defesa Siciliana."]
+    c.desfazer()
+    c.desfazer()
+    assert c.abertura is None

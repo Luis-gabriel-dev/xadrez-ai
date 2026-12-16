@@ -23,7 +23,7 @@ vem sempre do banco, nunca só da memória do programa.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from xadrez3d.engine.niveis import NIVEIS, ParametrosForca, parametros_do_nivel
 from xadrez3d.memory.banco import EstadoProgressao, Memoria
@@ -53,11 +53,10 @@ class Ajustes:
 
 
 def aplicar_ajustes(base: ParametrosForca, ajustes: Ajustes) -> ParametrosForca:
-    return ParametrosForca(
-        profundidade=base.profundidade,
+    return replace(
+        base,
         ruido_cp=base.ruido_cp * ajustes.fator_ruido,
         chance_aleatorio=base.chance_aleatorio * ajustes.fator_ruido,
-        limite_tempo_s=base.limite_tempo_s,
         profundidade_quiescencia=base.profundidade_quiescencia + ajustes.quiescencia_extra,
     )
 

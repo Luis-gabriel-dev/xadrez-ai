@@ -30,6 +30,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "xadrez3d.tutor" = ["prompts/*.md"]
+"xadrez3d.core" = ["dados/*.tsv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

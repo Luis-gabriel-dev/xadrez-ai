@@ -22,17 +22,31 @@ class ParametrosForca:
     profundidade_quiescencia: int = 6
     """Quantos meios-lances de capturas a quiescência continua depois da busca principal."""
 
+    lances_livro: int = 0
+    """Até quantos meios-lances da partida o motor pode jogar um lance do livro de
+    aberturas (0 = não usa o livro)."""
+
 
 NIVEIS: dict[int, ParametrosForca] = {
     1: ParametrosForca(
-        profundidade=1, ruido_cp=150, chance_aleatorio=0.30, profundidade_quiescencia=2
+        profundidade=1,
+        ruido_cp=150,
+        chance_aleatorio=0.30,
+        profundidade_quiescencia=2,
+        lances_livro=4,
     ),
     2: ParametrosForca(
-        profundidade=2, ruido_cp=60, chance_aleatorio=0.15, profundidade_quiescencia=4
+        profundidade=2,
+        ruido_cp=60,
+        chance_aleatorio=0.15,
+        profundidade_quiescencia=4,
+        lances_livro=6,
     ),
-    3: ParametrosForca(profundidade=3, ruido_cp=20, chance_aleatorio=0.05),
-    4: ParametrosForca(profundidade=4),
-    5: ParametrosForca(profundidade=8, limite_tempo_s=5.0, profundidade_quiescencia=8),
+    3: ParametrosForca(profundidade=3, ruido_cp=20, chance_aleatorio=0.05, lances_livro=10),
+    4: ParametrosForca(profundidade=4, lances_livro=14),
+    5: ParametrosForca(
+        profundidade=8, limite_tempo_s=5.0, profundidade_quiescencia=8, lances_livro=20
+    ),
 }
 
 NOMES_NIVEIS = {1: "Iniciante", 2: "Casual", 3: "Clube", 4: "Forte", 5: "Máximo"}

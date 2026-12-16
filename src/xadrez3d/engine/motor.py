@@ -7,16 +7,20 @@ para os testes serem reproduzíveis.
 Com uma memória de erros, antes de buscar o motor consulta os erros já cometidos
 naquela posição: erro grave conhecido é descartado (a menos que não sobre nada) e
 os outros erros recebem uma penalidade igual à perda medida pelo Stockfish.
+
+Ordem: mate em 1, memória, livro de aberturas, lance aleatório (níveis baixos), busca.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import random
 from typing import Protocol
 
 import chess
 
+from xadrez3d.core.aberturas import Livro, livro_padrao
 from xadrez3d.engine.busca import buscar
 from xadrez3d.engine.niveis import ParametrosForca, parametros_do_nivel
 from xadrez3d.memory.banco import ErroMemorizado
@@ -64,16 +68,42 @@ def filtrar_pela_memoria(
     return permitidos, penalidades
 
 
+def lance_do_livro(
+    tabuleiro: chess.Board,
+    livro: Livro,
+    rng: random.Random,
+    permitidos: list[chess.Move],
+    penalidades: dict[chess.Move, int],
+) -> chess.Move | None:
+    """Sorteia um lance do livro de aberturas, ou None se a posição não está nele.
+
+    Só entram lances que a memória permite e sem erro registrado. O peso de cada lance é
+    a raiz de quantas linhas passam por ele: as linhas mais comuns saem mais, sem
+    abafar as outras."""
+    candidatos = {
+        m: n for m, n in livro.lances(tabuleiro).items() if m in permitidos and m not in penalidades
+    }
+    if not candidatos:
+        return None
+    ordem = sorted(candidatos, key=lambda m: m.uci())  # sorteio reproduzível com a seed
+    lance = rng.choices(ordem, weights=[math.sqrt(candidatos[m]) for m in ordem])[0]
+    log.debug("livro: %s", lance.uci())
+    return lance
+
+
 def escolher_lance(
     tabuleiro: chess.Board,
     nivel: int | ParametrosForca,
     rng: random.Random | None = None,
     memoria: FonteDeErros | None = None,
+    livro: Livro | None = None,
 ) -> chess.Move:
     """Escolhe o lance da IA para quem tem a vez em `tabuleiro`. Não altera o tabuleiro.
 
     `nivel` é um número de 1 a 5 ou um `ParametrosForca` personalizado.
     `memoria`, se dada, faz o motor evitar erros que já cometeu nesta posição.
+    Nos primeiros `lances_livro` meios-lances da partida, se a posição está no livro de
+    aberturas (`livro`, ou o do projeto), o lance sai dele.
     """
     params = nivel if isinstance(nivel, ParametrosForca) else parametros_do_nivel(nivel)
     rng = rng or random.Random()
@@ -96,6 +126,11 @@ def escolher_lance(
         lances, penalidades = filtrar_pela_memoria(b, lances, memoria)
         if len(lances) == 1:
             return lances[0]
+
+    if b.ply() < params.lances_livro:
+        do_livro = lance_do_livro(b, livro or livro_padrao(), rng, lances, penalidades)
+        if do_livro is not None:
+            return do_livro
 
     # O lance aleatório também respeita a memória: não sorteia um erro grave conhecido.
     if params.chance_aleatorio > 0 and rng.random() < params.chance_aleatorio:

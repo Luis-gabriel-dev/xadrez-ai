@@ -561,3 +561,14 @@ def test_main_exemplo(tmp_path, monkeypatch, capsys):
 
     with pytest.raises(SystemExit):
         modulo_jogo.main(["--exemplo", "gambito"])
+
+
+def test_mostra_o_nome_da_abertura_quando_muda(tmp_path):
+    # O tabuleiro (e o nome) aparece na vez do jogador, já com a resposta da IA.
+    jogo, saida = criar_jogo(
+        tmp_path, Roteiro("e4", "Nf3", "d4"), motor_roteirizado("c7c5", "d7d6", "c5d4")
+    )
+    jogo.rodar()
+    aberturas = [linha for linha in saida if linha.startswith("Abertura:")]
+    assert aberturas == ["Abertura: Defesa Siciliana."]
+    assert '[Opening "Defesa Siciliana"]' in jogo.caminho_pgn.read_text(encoding="utf-8")

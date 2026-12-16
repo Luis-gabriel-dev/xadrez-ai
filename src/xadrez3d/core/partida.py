@@ -13,6 +13,8 @@ from pathlib import Path
 import chess
 import chess.pgn
 
+from xadrez3d.core.aberturas import nome_da_abertura
+
 
 class LanceIlegal(ValueError):
     """O lance não é legal na posição atual."""
@@ -133,6 +135,9 @@ class Partida:
         jogo.headers["Result"] = fim.resultado if fim else "*"
         if fim:
             jogo.headers["Termination"] = fim.motivo.value
+        abertura = nome_da_abertura(self._tabuleiro)
+        if abertura:
+            jogo.headers["Opening"] = abertura
         for chave, valor in self.cabecalhos.items():
             jogo.headers[chave] = valor
         return str(jogo)
