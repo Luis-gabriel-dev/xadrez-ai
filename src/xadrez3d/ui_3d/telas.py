@@ -1,4 +1,5 @@
-"""Tela inicial (cor, nível, modo iniciante) e tela de fim de partida (análise e resumo)."""
+"""Tela inicial (perfil, cor, nível, modo iniciante) e tela de fim de partida (análise e
+resumo)."""
 
 from __future__ import annotations
 
@@ -6,8 +7,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import chess
-from ursina import Button, Entity, camera, color
+from ursina import Button, Entity, InputField, camera, color, destroy
 
+from xadrez3d.aplicacao.perfis import PRINCIPAL, TAMANHO_MAXIMO, criar_perfil, listar_perfis
+from xadrez3d.config import Config
 from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS
 from xadrez3d.ui_3d.controlador import Controlador
 from xadrez3d.ui_3d.painel import COR_BOTAO, botao, fundo, texto, trocar_texto
@@ -21,17 +24,28 @@ class Escolhas:
     nivel: int | None = 1
     """None = IA que aprende."""
     iniciante: bool = False
+    perfil: str = PRINCIPAL
+    """Chave do perfil (pasta de dados) de quem joga."""
 
 
 class Opcoes(Entity):
     """Uma fila de botões em que só um fica escolhido."""
 
-    def __init__(self, rotulo: str, opcoes: list[tuple[str, object]], valor, ao_mudar, *, y: float):
+    def __init__(
+        self,
+        rotulo: str,
+        opcoes: list[tuple[str, object]],
+        valor,
+        ao_mudar,
+        *,
+        y: float,
+        largura_total: float = 0.98,
+    ):
         super().__init__(parent=camera.ui)
         texto(rotulo, parent=self, position=(-0.5, y + 0.035), scale=1.1)
         self.botoes: list[tuple[Button, object]] = []
         self.ao_mudar = ao_mudar
-        largura = min(0.16, 0.98 / len(opcoes) - 0.01)
+        largura = min(0.16, largura_total / len(opcoes) - 0.01)
         for i, (nome, v) in enumerate(opcoes):
             b = botao(
                 nome,
@@ -50,8 +64,84 @@ class Opcoes(Entity):
         self.ao_mudar(valor)
 
 
+class LinhaPerfis(Entity):
+    """Escolha do perfil, com um campo para criar um novo."""
+
+    MAXIMO = 4
+    """Quantos perfis cabem na linha (o principal e o escolhido sempre aparecem)."""
+
+    def __init__(self, config: Config, escolhas: Escolhas, *, y: float) -> None:
+        super().__init__(parent=camera.ui)
+        self.config = config
+        self.escolhas = escolhas
+        self.linha_y = y  # (não é self.y: no Ursina, y é a posição da entidade)
+        self.opcoes: Opcoes | None = None
+        self.campo = InputField(
+            parent=self,
+            position=(0.26, y - 0.02),
+            scale=(0.2, 0.05),
+            character_limit=TAMANHO_MAXIMO,
+        )
+        self.campo.submit_on = ["enter"]
+        self.campo.on_submit = self.criar
+        botao("Criar", self.criar, parent=self, position=(0.42, y - 0.02), scale=(0.1, 0.05))
+        texto(
+            "Novo perfil:",
+            parent=self,
+            position=(0.16, y + 0.035),
+            scale=0.85,
+            color=color.light_gray,
+        )
+        self.erro = texto(
+            parent=self,
+            position=(0.16, y - 0.055),
+            scale=0.75,
+            wordwrap=34,
+            color=color.rgb(0.95, 0.5, 0.45),
+        )
+        self._montar()
+
+    def _montar(self) -> None:
+        if self.opcoes is not None:
+            destroy(self.opcoes)
+        todos = listar_perfis(self.config)
+        escolhido = [p for p in todos if p.chave == self.escolhas.perfil]
+        if not escolhido:
+            self.escolhas.perfil = PRINCIPAL
+        mostrados = [todos[0], *(p for p in escolhido if not p.principal)]
+        for p in todos[1:]:
+            if len(mostrados) >= self.MAXIMO:
+                break
+            if p not in mostrados:
+                mostrados.append(p)
+        self.opcoes = Opcoes(
+            "Perfil",
+            [(p.nome[:12], p.chave) for p in mostrados],
+            self.escolhas.perfil,
+            lambda v: setattr(self.escolhas, "perfil", v),
+            y=self.linha_y,
+            largura_total=0.64,
+        )
+        self.opcoes.parent = self
+
+    def criar(self, nome: str | None = None) -> None:
+        """Cria o perfil com o nome digitado (ou `nome`) e já o escolhe."""
+        nome = self.campo.text if nome is None else nome
+        try:
+            p = criar_perfil(self.config, nome)
+        except ValueError as e:
+            trocar_texto(self.erro, str(e).capitalize() + ".")
+            return
+        trocar_texto(self.erro, "")
+        self.campo.text = ""
+        self.escolhas.perfil = p.chave
+        self._montar()
+
+
 class TelaInicial(Entity):
-    def __init__(self, escolhas: Escolhas, ao_jogar: Callable[[Escolhas], None]) -> None:
+    def __init__(
+        self, escolhas: Escolhas, ao_jogar: Callable[[Escolhas], None], config: Config
+    ) -> None:
         super().__init__(parent=camera.ui)
         self.escolhas = escolhas
         self.jogar = lambda: ao_jogar(self.escolhas)
@@ -65,12 +155,14 @@ class TelaInicial(Entity):
             scale=0.95,
             color=color.light_gray,
         )
+        self.perfis = LinhaPerfis(config, escolhas, y=0.2)
+        self.perfis.parent = self
         Opcoes(
             "Sua cor",
             [("Brancas", chess.WHITE), ("Pretas", chess.BLACK)],
             escolhas.cor,
             lambda v: setattr(escolhas, "cor", v),
-            y=0.2,
+            y=0.08,
         ).parent = self
         niveis = [(f"{n} {NOMES_NIVEIS[n]}", n) for n in sorted(NIVEIS)]
         Opcoes(
@@ -78,20 +170,20 @@ class TelaInicial(Entity):
             [*niveis, ("IA que aprende", None)],
             escolhas.nivel,
             lambda v: setattr(escolhas, "nivel", v),
-            y=0.06,
+            y=-0.04,
         ).parent = self
         Opcoes(
             "Modo iniciante (destinos, avisos, dicas, táticas)",
             [("Ligado", True), ("Desligado", False)],
             escolhas.iniciante,
             lambda v: setattr(escolhas, "iniciante", v),
-            y=-0.08,
+            y=-0.16,
         ).parent = self
         texto(
             "Mouse: clique na peça e depois no destino. Botão direito gira a câmera; "
             "a roda dá zoom.",
             parent=self,
-            position=(-0.5, -0.19),
+            position=(-0.5, -0.25),
             scale=0.85,
             wordwrap=95,
             color=color.light_gray,
@@ -100,7 +192,7 @@ class TelaInicial(Entity):
             "Jogar",
             self.jogar,
             parent=self,
-            position=(0, -0.32),
+            position=(0, -0.345),
             scale=(0.3, 0.07),
             color=color.rgb(0.18, 0.42, 0.24),
             text_size=1.2,

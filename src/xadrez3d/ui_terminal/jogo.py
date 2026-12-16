@@ -11,8 +11,10 @@ from pathlib import Path
 import chess
 
 from xadrez3d.analysis.avaliador import Avaliador
+from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
 from xadrez3d.aplicacao.modelos import linhas_bancada, linhas_modelos
+from xadrez3d.aplicacao.perfis import linhas_perfis
 from xadrez3d.aplicacao.sessao import Forca, Sessao, tutor_da_config
 from xadrez3d.config import Config, carregar_config
 from xadrez3d.core.aberturas import nome_da_abertura
@@ -65,10 +67,12 @@ class JogoTerminal:
         assistente: Assistente | None = None,
         ascii: bool = False,
         fen: str | None = None,
+        nome_jogador: str = "Jogador",
     ) -> None:
         """`comentar_*`: falas da IA (personalidade). `resumir`: resumo pós-partida, oferecido
         depois da análise; devolve None se a partida não foi analisada. `assistente`: liga
-        o modo iniciante (destinos, avisos, dicas, táticas, explicações)."""
+        o modo iniciante (destinos, avisos, dicas, táticas, explicações). `nome_jogador`:
+        como o jogador aparece no PGN (o nome do perfil)."""
         self.forca = forca
         self.cor_jogador = cor_jogador
         self.pasta_partidas = pasta_partidas
@@ -90,8 +94,8 @@ class JogoTerminal:
         nome_ia = forca.descricao
         self.partida = Partida(
             fen,
-            brancas="Jogador" if cor_jogador == chess.WHITE else nome_ia,
-            pretas=nome_ia if cor_jogador == chess.WHITE else "Jogador",
+            brancas=nome_jogador if cor_jogador == chess.WHITE else nome_ia,
+            pretas=nome_ia if cor_jogador == chess.WHITE else nome_jogador,
             cabecalhos={
                 "NivelIA": str(forca.nivel),
                 "ModoIA": forca.modo,
@@ -409,6 +413,13 @@ def main(argv: list[str] | None = None) -> None:
         help="modo iniciante: destinos das peças, avisos, dicas, táticas e explicações",
     )
     parser.add_argument(
+        "--perfil",
+        metavar="NOME",
+        help="joga com o perfil NOME (criado se não existir): memória, nível e partidas "
+        "separados por pessoa",
+    )
+    parser.add_argument("--perfis", action="store_true", help="lista os perfis e sai")
+    parser.add_argument(
         "--exemplo",
         metavar="TERMO",
         help="começa da posição de exemplo de um termo do glossário (ex.: roque), no modo "
@@ -431,6 +442,18 @@ def main(argv: list[str] | None = None) -> None:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     config = carregar_config()
+    if args.perfis:
+        for linha in linhas_perfis(config):
+            print(linha)
+        return
+    try:
+        novo = bool(args.perfil) and not perfis.existe(config, args.perfil)
+        perfil = perfis.criar_perfil(config, args.perfil or perfis.PRINCIPAL)
+    except ValueError as e:
+        parser.error(f"--perfil: {e}")
+    if not perfil.principal:
+        print(f"Perfil novo: {perfil.nome}." if novo else f"Perfil: {perfil.nome}.")
+    config = perfis.config_do_perfil(config, perfil)
     if args.modelos:
         for linha in linhas_modelos(config):
             print(linha)
@@ -499,6 +522,7 @@ def main(argv: list[str] | None = None) -> None:
                 assistente=assistente,
                 ascii=args.ascii,
                 fen=verbete.fen if verbete else None,
+                nome_jogador=perfil.nome_no_pgn,
             ).rodar()
         finally:
             fechar = getattr(avaliador, "fechar", None)

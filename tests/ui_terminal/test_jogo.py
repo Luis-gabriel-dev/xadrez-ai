@@ -572,3 +572,42 @@ def test_mostra_o_nome_da_abertura_quando_muda(tmp_path):
     aberturas = [linha for linha in saida if linha.startswith("Abertura:")]
     assert aberturas == ["Abertura: Defesa Siciliana."]
     assert '[Opening "Defesa Siciliana"]' in jogo.caminho_pgn.read_text(encoding="utf-8")
+
+
+def test_main_perfil(tmp_path, monkeypatch, capsys):
+    from dataclasses import replace
+
+    import pytest
+
+    from xadrez3d import config as modulo_config
+    from xadrez3d.tutor import Tutor
+    from xadrez3d.ui_terminal import jogo as modulo_jogo
+
+    config = replace(modulo_config.carregar_config(), pasta_dados=tmp_path)
+    monkeypatch.setattr(modulo_jogo, "carregar_config", lambda: config)
+    monkeypatch.setattr(modulo_jogo, "tutor_da_config", lambda c, m=None: Tutor(None))
+    monkeypatch.setattr("builtins.input", Roteiro("sair", "sair"))
+    argumentos = ["--perfil", "Maria Clara", "--nivel", "1", "--cor", "brancas"]
+    modulo_jogo.main(argumentos)
+    assert "Perfil novo: Maria Clara." in capsys.readouterr().out
+    assert (tmp_path / "perfis" / "maria-clara" / "xadrez.db").exists()
+    assert not (tmp_path / "xadrez.db").exists()  # o principal não foi tocado
+    modulo_jogo.main(argumentos)
+    assert "Perfil: Maria Clara." in capsys.readouterr().out
+
+    modulo_jogo.main(["--perfis"])
+    saida = capsys.readouterr().out
+    assert "  Principal: nenhuma partida ainda" in saida
+    assert "  Maria Clara: 0 partida(s)" in saida
+
+    with pytest.raises(SystemExit):
+        modulo_jogo.main(["--perfil", "!!!"])
+
+
+def test_nome_do_perfil_no_pgn(tmp_path):
+    jogo, _ = criar_jogo(
+        tmp_path, Roteiro("e4"), motor_roteirizado("e7e5"), cor=chess.WHITE, nome_jogador="Ana"
+    )
+    jogo.rodar()
+    texto = jogo.caminho_pgn.read_text(encoding="utf-8")
+    assert '[White "Ana"]' in texto

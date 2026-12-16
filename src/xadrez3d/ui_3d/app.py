@@ -8,15 +8,17 @@ from __future__ import annotations
 
 import argparse
 import time as time_module
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 import chess
 from ursina import Entity, Ursina, application, camera, color, destroy, invoke, scene, window
 
+from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
 from xadrez3d.aplicacao.sessao import Sessao, tutor_da_config
-from xadrez3d.config import carregar_config
+from xadrez3d.config import Config, carregar_config
 from xadrez3d.engine.niveis import NIVEIS
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.tutor import glossario
@@ -26,15 +28,33 @@ from xadrez3d.ui_3d.painel import Balao, Dialogos, Painel
 from xadrez3d.ui_3d.tarefas import Tarefas
 from xadrez3d.ui_3d.telas import Escolhas, TelaFim, TelaInicial
 
+AbrirPerfil = Callable[[perfis.Perfil], Sessao]
+
 
 class Jogo:
     """Troca de telas e o que vive durante uma partida (avaliador, controlador, cena)."""
 
-    def __init__(self, sessao: Sessao, tarefas: Tarefas, *, fen: str | None = None) -> None:
+    def __init__(
+        self,
+        sessao: Sessao,
+        tarefas: Tarefas,
+        *,
+        fen: str | None = None,
+        config_base: Config | None = None,
+        perfil: perfis.Perfil | None = None,
+        abrir_perfil: AbrirPerfil | None = None,
+    ) -> None:
+        """`config_base`: a configuração sem perfil (onde ficam as pastas dos perfis).
+        `abrir_perfil`: cria a sessão (banco) de outro perfil, quando a pessoa troca."""
         self.sessao = sessao
         self.tarefas = tarefas
         self.fen = fen
         self.config = sessao.config
+        self.config_base = config_base or sessao.config
+        self.perfil = perfil or perfis.perfil(self.config_base, perfis.PRINCIPAL)
+        self.abrir_perfil = abrir_perfil
+        self.sessoes_antigas: list[Sessao] = []
+        """Sessões de perfis trocados: a análise delas pode estar rodando ao sair."""
         self.entidades: list = []
         self.avaliador = None
         """O Stockfish do modo iniciante: aberto na primeira partida que precisa dele e
@@ -56,12 +76,28 @@ class Jogo:
     def tela_inicial(self, escolhas: Escolhas | None = None) -> None:
         self._limpar()
         self.controlador = None
-        escolhas = escolhas or Escolhas(iniciante=self.config.iniciante.ligado)
-        self.inicial = TelaInicial(escolhas, self.comecar)
+        escolhas = escolhas or Escolhas(
+            iniciante=self.config.iniciante.ligado, perfil=self.perfil.chave
+        )
+        self.inicial = TelaInicial(escolhas, self.comecar, self.config_base)
         self.entidades.append(self.inicial)
+
+    def trocar_perfil(self, chave: str) -> None:
+        """Passa a usar o banco do perfil `chave`. O banco antigo fecha na thread de
+        trabalho, depois do que ainda estiver na fila (uma análise, por exemplo)."""
+        if chave == self.perfil.chave or self.abrir_perfil is None:
+            return
+        novo = perfis.criar_perfil(self.config_base, chave)
+        antiga = self.sessao
+        self.sessao = self.abrir_perfil(novo)
+        self.config = self.sessao.config
+        self.perfil = novo
+        self.sessoes_antigas.append(antiga)
+        self.tarefas.enviar(antiga.memoria.fechar, lambda _: None)
 
     def comecar(self, escolhas: Escolhas) -> None:
         self._limpar()
+        self.trocar_perfil(escolhas.perfil)
         sessao, config = self.sessao, self.config
         fen, self.fen = self.fen, None  # o --exemplo vale só para a primeira partida
         forca = sessao.forca(escolhas.nivel)
@@ -93,6 +129,7 @@ class Jogo:
             ),
             pasta_partidas=config.pasta_partidas,
             fen=fen,
+            nome_jogador=self.perfil.nome_no_pgn,
         )
         self.controlador = c
         if aviso:
@@ -112,6 +149,7 @@ class Jogo:
                 if self.controlador.forca.modo == "fixo"
                 else None,
                 iniciante=self.controlador.assistente is not None,
+                perfil=self.perfil.chave,
             )
             self.balao.enabled = False  # a tela de fim ocupa o lugar dele
             self.tela_fim = TelaFim(
@@ -121,8 +159,15 @@ class Jogo:
             )
 
     def fechar(self) -> None:
-        """Ao sair: cancela o que não começou e fecha o Stockfish do modo iniciante."""
+        """Ao sair: cancela o que não começou e fecha o Stockfish do modo iniciante, o da
+        análise em andamento e os bancos."""
         self.tarefas.fechar()
+        for sessao in [*self.sessoes_antigas, self.sessao]:
+            sessao.interromper()
+            try:
+                sessao.memoria.fechar()
+            except Exception:  # a thread de trabalho pode estar no meio de uma consulta
+                pass
         fechar = getattr(self.avaliador, "fechar", None)
         if fechar is not None:
             try:
@@ -179,6 +224,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--modelo", metavar="NOME", help="modelo do Ollama só nesta execução")
     parser.add_argument(
+        "--perfil", metavar="NOME", help="começa com o perfil NOME (criado se não existir)"
+    )
+    parser.add_argument(
         "--dados",
         metavar="PASTA",
         help="pasta do banco e dos PGNs só nesta execução (para testar sem mexer nos seus dados)",
@@ -194,7 +242,7 @@ def main(argv: list[str] | None = None) -> None:
         default="",
         metavar="e2,e4,...",
         help="com --captura: casas clicadas antes da imagem; aceita também dica, explicar, "
-        "desfazer, encerrar, resumo, sim, nao, virar, nova e jogar",
+        "desfazer, encerrar, resumo, sim, nao, virar, nova, jogar e perfil=NOME (na tela inicial)",
     )
     args = parser.parse_args(argv)
 
@@ -204,13 +252,22 @@ def main(argv: list[str] | None = None) -> None:
         if verbete is None:
             parser.error(f"--exemplo: termos são {glossario.lista_de_termos()}")
 
-    config = carregar_config()
+    config_base = carregar_config()
     if args.dados:
-        config = replace(config, pasta_dados=Path(args.dados).resolve())
-    memoria = Memoria(config.caminho_banco)
-    sessao = Sessao(config, memoria, tutor=tutor_da_config(config, args.modelo))
+        config_base = replace(config_base, pasta_dados=Path(args.dados).resolve())
+    try:
+        perfil = perfis.criar_perfil(config_base, args.perfil or perfis.PRINCIPAL)
+    except ValueError as e:
+        parser.error(f"--perfil: {e}")
+    config = perfis.config_do_perfil(config_base, perfil)
+    tutor = tutor_da_config(config, args.modelo)
+    sessao = Sessao(config, Memoria(config.caminho_banco), tutor=tutor)
     sessao.aquecer_tutor()
     tarefas = Tarefas()
+
+    def abrir_perfil(p: perfis.Perfil) -> Sessao:
+        c = perfis.config_do_perfil(config_base, p)
+        return Sessao(c, Memoria(c.caminho_banco), tutor=tutor)
 
     largura, altura = (int(v) for v in args.janela.lower().split("x"))
     app = Ursina(
@@ -225,21 +282,23 @@ def main(argv: list[str] | None = None) -> None:
     window.exit_button.enabled = False
     camera.fov = 45
 
-    jogo = Jogo(sessao, tarefas, fen=verbete.fen if verbete else None)
+    jogo = Jogo(
+        sessao,
+        tarefas,
+        fen=verbete.fen if verbete else None,
+        config_base=config_base,
+        perfil=perfil,
+        abrir_perfil=abrir_perfil,
+    )
 
-    def ao_sair() -> None:
-        """Fecha os Stockfish e o banco antes de sair. Tem de ser antes do `sys.exit`: o
-        python-chess segura a saída do Python enquanto um motor estiver aberto."""
-        jogo.fechar()
-        sessao.interromper()
-        try:
-            memoria.fechar()
-        except Exception:  # a thread de trabalho pode estar no meio de uma consulta
-            pass
+    # Fecha os Stockfish e os bancos antes de sair. Tem de ser antes do `sys.exit`: o
+    # python-chess segura a saída do Python enquanto um motor estiver aberto.
+    app.exitFunc = jogo.fechar  # chamado no userExit: botão Sair, captura e o X da janela
 
-    app.exitFunc = ao_sair  # chamado no userExit: botão Sair, captura e o X da janela
-
-    escolhas = Escolhas(iniciante=args.iniciante or config.iniciante.ligado or verbete is not None)
+    escolhas = Escolhas(
+        iniciante=args.iniciante or config.iniciante.ligado or verbete is not None,
+        perfil=perfil.chave,
+    )
     if verbete is not None:
         escolhas.cor = chess.Board(verbete.fen).turn
     if args.cor:
@@ -275,6 +334,10 @@ def _agendar_captura(jogo: Jogo, arquivo: Path, cliques: list[str]) -> None:
     from panda3d.core import Filename
 
     def proximo(restantes: list[str]) -> None:
+        if restantes and restantes[0].startswith("perfil=") and jogo.controlador is None:
+            jogo.inicial.perfis.criar(restantes[0].removeprefix("perfil="))  # campo + Criar
+            invoke(proximo, restantes[1:], delay=0.5)
+            return
         if restantes and restantes[0] == "jogar" and jogo.controlador is None:
             jogo.inicial.jogar()  # o botão Jogar da tela inicial
             invoke(proximo, restantes[1:], delay=1.0)

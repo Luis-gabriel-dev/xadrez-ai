@@ -303,3 +303,10 @@ def test_nome_da_abertura_vira_mensagem(tarefas):
     c.desfazer()
     c.desfazer()
     assert c.abertura is None
+
+
+def test_nome_do_perfil_no_pgn(tarefas, tmp_path):
+    c = criar(tarefas, "e7e5", cor=chess.WHITE, pasta_partidas=tmp_path, nome_jogador="Ana")
+    clicar(c, "e2", "e4")
+    c.encerrar()
+    assert '[White "Ana"]' in c.caminho_pgn.read_text(encoding="utf-8")

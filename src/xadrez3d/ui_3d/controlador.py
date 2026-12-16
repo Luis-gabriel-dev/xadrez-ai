@@ -90,8 +90,10 @@ class Controlador:
         resumir: Callable[[], list[str] | None] | None = None,
         pasta_partidas: Path | None = None,
         fen: str | None = None,
+        nome_jogador: str = "Jogador",
     ) -> None:
-        """`ao_terminar`: grava e analisa a partida (roda na thread de trabalho)."""
+        """`ao_terminar`: grava e analisa a partida (roda na thread de trabalho).
+        `nome_jogador`: como o jogador aparece no PGN (o nome do perfil)."""
         self.forca = forca
         self.cor_jogador = cor_jogador
         self.tarefas = tarefas
@@ -107,8 +109,8 @@ class Controlador:
         nome_ia = forca.descricao
         self.partida = Partida(
             fen,
-            brancas="Jogador" if cor_jogador == chess.WHITE else nome_ia,
-            pretas=nome_ia if cor_jogador == chess.WHITE else "Jogador",
+            brancas=nome_jogador if cor_jogador == chess.WHITE else nome_ia,
+            pretas=nome_ia if cor_jogador == chess.WHITE else nome_jogador,
             cabecalhos={
                 "NivelIA": str(forca.nivel),
                 "ModoIA": forca.modo,
