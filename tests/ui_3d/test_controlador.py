@@ -14,7 +14,7 @@ from xadrez3d.aplicacao.sessao import Forca
 from xadrez3d.config import ConfigIniciante
 from xadrez3d.engine.niveis import parametros_do_nivel
 from xadrez3d.tutor.tutor import Tutor
-from xadrez3d.ui_3d.controlador import Controlador, historico_san
+from xadrez3d.ui_3d.controlador import Controlador, Mensagem, historico_san
 from xadrez3d.ui_3d.tarefas import Tarefas
 
 from ..analysis.avaliador_falso import AvaliadorFalso
@@ -298,8 +298,9 @@ def test_nome_da_abertura_vira_mensagem(tarefas):
     clicar(c, "e2", "e4")
     assert c.abertura == "Defesa Siciliana"
     clicar(c, "g1", "f3")
-    infos = [m.texto for m in c.mensagens if m.tipo == "info"]
-    assert infos == ["Abertura: Abertura do Peão do Rei.", "Abertura: Defesa Siciliana."]
+    # Um nome mais preciso troca a fala anterior, em vez de encher o balão.
+    aberturas = [m.texto for m in c.mensagens if m.tipo == "abertura"]
+    assert aberturas == ["Abertura: Defesa Siciliana."]
     c.desfazer()
     c.desfazer()
     assert c.abertura is None
@@ -310,3 +311,58 @@ def test_nome_do_perfil_no_pgn(tarefas, tmp_path):
     clicar(c, "e2", "e4")
     c.encerrar()
     assert '[White "Ana"]' in c.caminho_pgn.read_text(encoding="utf-8")
+
+
+class HoraFalsa:
+    def __init__(self) -> None:
+        self.agora = 0.0
+
+    def __call__(self) -> float:
+        return self.agora
+
+
+def test_relogio_no_3d_jogador_perde_por_tempo(tarefas, tmp_path):
+    from xadrez3d.core.partida import MotivoFim
+    from xadrez3d.core.relogio import ControleDeTempo, Relogio
+
+    hora = HoraFalsa()
+    relogio = Relogio(ControleDeTempo.ler("1+2"), agora=hora)
+    c = criar(tarefas, "e7e5", relogio=relogio, pasta_partidas=tmp_path)
+    hora.agora = 10
+    clicar(c, "e2", "e4")
+    assert c.tempos() == (52, 62)  # 60 - 10 + 2 de incremento; a IA jogou na hora (+2)
+    hora.agora = 70
+    c.atualizar()
+    assert c.encerrada and c.fim.motivo == MotivoFim.TEMPO and c.fim.vencedor == chess.BLACK
+    assert '[TimeControl "60+2"]' in c.caminho_pgn.read_text(encoding="utf-8")
+    clicar(c, "g1", "f3")
+    assert len(c.partida.lances) == 2
+
+
+def test_relogio_no_3d_lance_da_ia_depois_do_tempo_nao_vale(tarefas):
+    from xadrez3d.core.relogio import ControleDeTempo, Relogio
+
+    hora = HoraFalsa()
+
+    def ia_lenta(tabuleiro, params, rng, memoria):
+        hora.agora += 100
+        return M("e7e5")
+
+    relogio = Relogio(ControleDeTempo.ler("1+0"), agora=hora)
+    c = Controlador(
+        forca=NIVEL_1, cor_jogador=chess.WHITE, tarefas=tarefas, escolher=ia_lenta, relogio=relogio
+    )
+    c.iniciar()
+    clicar(c, "e2", "e4")
+    assert c.encerrada and c.fim.vencedor == chess.WHITE
+    assert c.partida.lances == [M("e2e4")]
+
+
+def test_nome_da_abertura_nao_troca_fala_de_outro_tipo(tarefas):
+    c = criar(tarefas, "c7c5", "c7c5")
+    clicar(c, "e2", "e4")
+    c.mensagens.append(Mensagem("Boa!", "tutor"))  # outra fala entrou depois
+    c.desfazer()
+    clicar(c, "e2", "e4")
+    tipos = [m.tipo for m in c.mensagens]
+    assert tipos == ["abertura", "tutor", "abertura"]

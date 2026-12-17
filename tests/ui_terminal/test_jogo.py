@@ -611,3 +611,62 @@ def test_nome_do_perfil_no_pgn(tmp_path):
     jogo.rodar()
     texto = jogo.caminho_pgn.read_text(encoding="utf-8")
     assert '[White "Ana"]' in texto
+
+
+class HoraFalsa:
+    def __init__(self) -> None:
+        self.agora = 0.0
+
+    def __call__(self) -> float:
+        return self.agora
+
+
+def test_relogio_jogador_perde_por_tempo(tmp_path):
+    from xadrez3d.core.relogio import ControleDeTempo, Relogio
+
+    hora = HoraFalsa()
+    prompts: list[str] = []
+
+    def entrada(prompt: str) -> str:
+        prompts.append(prompt)
+        hora.agora += 40  # cada lance leva 40 s
+        return ["e4", "Nf3", "d4"][len(prompts) - 1]
+
+    relogio = Relogio(ControleDeTempo.ler("1+0"), agora=hora)  # 1 minuto
+    jogo, saida = criar_jogo(tmp_path, entrada, motor_roteirizado("e7e5", "b8c6"), relogio=relogio)
+    fim = jogo.rodar()
+    assert fim.motivo == MotivoFim.TEMPO and fim.vencedor == chess.BLACK
+    assert len(jogo.partida.lances) == 2  # o Nf3 veio depois do tempo zerar: não vale
+    assert "Relógio: 1+0 (minutos + segundos por lance)." in saida
+    assert "[você 1:00 · IA 1:00]" in prompts[0] and "[você 0:20 · IA 1:00]" in prompts[1]
+    texto = jogo.caminho_pgn.read_text(encoding="utf-8")
+    assert '[TimeControl "60+0"]' in texto and '[Result "0-1"]' in texto
+
+
+def test_relogio_ia_perde_por_tempo(tmp_path):
+    from xadrez3d.core.relogio import ControleDeTempo, Relogio
+
+    hora = HoraFalsa()
+    vistos = []
+
+    def ia_lenta(tabuleiro, params, rng, memoria):
+        vistos.append(params.limite_tempo_s)
+        hora.agora += 100  # a IA "pensa" 100 s
+        return chess.Move.from_uci("e7e5")
+
+    relogio = Relogio(ControleDeTempo.ler("1+0"), agora=hora)
+    jogo, saida = criar_jogo(tmp_path, Roteiro("e4"), ia_lenta, relogio=relogio)
+    fim = jogo.rodar()
+    assert fim.vencedor == chess.WHITE and fim.motivo == MotivoFim.TEMPO
+    assert jogo.partida.lances == [chess.Move.from_uci("e2e4")]
+    assert vistos == [2.0]  # a busca recebeu um limite: 60 s / 30
+    assert "Vitória das brancas: o tempo do adversário acabou." in saida
+
+
+def test_main_relogio_invalido():
+    import pytest
+
+    from xadrez3d.ui_terminal import jogo as modulo_jogo
+
+    with pytest.raises(SystemExit):
+        modulo_jogo.main(["--relogio", "dez"])

@@ -22,8 +22,10 @@ from xadrez3d.aplicacao.sessao import Forca, Sessao, tutor_da_config
 from xadrez3d.config import Config, carregar_config
 from xadrez3d.core.aberturas import nome_da_abertura
 from xadrez3d.core.partida import FimDeJogo, LanceIlegal, Partida
+from xadrez3d.core.relogio import ControleDeTempo, Relogio, formatar
 from xadrez3d.engine.motor import FonteDeErros, escolher_lance
 from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS, ParametrosForca
+from xadrez3d.engine.tempo import com_relogio
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.tutor import glossario
 from xadrez3d.ui_terminal.desenho import desenhar_tabuleiro
@@ -74,11 +76,13 @@ class JogoTerminal:
         ascii: bool = False,
         fen: str | None = None,
         nome_jogador: str = "Jogador",
+        relogio: Relogio | None = None,
     ) -> None:
         """`comentar_*`: falas da IA (personalidade). `resumir`: resumo pós-partida, oferecido
         depois da análise; devolve None se a partida não foi analisada. `assistente`: liga
         o modo iniciante (destinos, avisos, dicas, táticas, explicações). `nome_jogador`:
-        como o jogador aparece no PGN (o nome do perfil)."""
+        como o jogador aparece no PGN (o nome do perfil). `relogio`: partida com tempo; o
+        tempo do jogador conta enquanto ele digita."""
         self.forca = forca
         self.cor_jogador = cor_jogador
         self.pasta_partidas = pasta_partidas
@@ -96,6 +100,7 @@ class JogoTerminal:
         self.ascii = ascii
         self.selecionada: chess.Square | None = None
         """Peça escolhida no modo iniciante (digitando a casa dela)."""
+        self.relogio = relogio
 
         nome_ia = forca.descricao
         self.partida = Partida(
@@ -106,6 +111,7 @@ class JogoTerminal:
                 "NivelIA": str(forca.nivel),
                 "ModoIA": forca.modo,
                 "CorIA": _nome_cor(not cor_jogador),
+                **({"TimeControl": relogio.controle.pgn} if relogio else {}),
             },
         )
         self.caminho_pgn: Path | None = None
@@ -162,11 +168,41 @@ class JogoTerminal:
         if texto:
             self.saida(f'IA: "{texto}"')
 
+    # ------------------------------------------------------------------ relógio
+
+    def _tempo_acabou(self) -> bool:
+        """Se o tempo de alguém zerou, encerra a partida por tempo e devolve True."""
+        if self.relogio is None or self.partida.terminou:
+            return False
+        cor = self.relogio.estourou()
+        if cor is None:
+            return False
+        self.partida.encerrar_por_tempo(cor)
+        self.relogio.parar()
+        return True
+
+    def _texto_relogio(self) -> str:
+        if self.relogio is None:
+            return ""
+        voce = formatar(self.relogio.restante(self.cor_jogador))
+        ia = formatar(self.relogio.restante(not self.cor_jogador))
+        return f" [você {voce} · IA {ia}]"
+
     def _vez_da_ia(self) -> None:
         self.saida("IA pensando...")
         antes = self.partida.tabuleiro
-        lance = self.escolher(antes, self.forca.parametros, self.rng, self.memoria)
+        params = self.forca.parametros
+        if self.relogio is not None:
+            cor_ia = not self.cor_jogador
+            params = com_relogio(
+                params, self.relogio.restante(cor_ia), self.relogio.controle.incremento_s
+            )
+        lance = self.escolher(antes, params, self.rng, self.memoria)
+        if self._tempo_acabou():
+            return
         san = self.partida.fazer_lance(lance)
+        if self.relogio is not None:
+            self.relogio.apertar()
         self.saida(f"IA jogou {san}")
         if self.comentar_lance_ia:
             self._fala_da_ia(self.comentar_lance_ia(antes, lance))
@@ -190,11 +226,15 @@ class JogoTerminal:
                 if resposta.strip().lower() not in ("s", "sim"):
                     self.saida("Lance cancelado. Escolha outro (ou digite 'dica').")
                     return True
+        if self._tempo_acabou():  # o tempo zerou enquanto ele pensava: o lance não vale
+            return True
         try:
             self.partida.fazer_lance(lance)
         except LanceIlegal as e:  # não deveria acontecer: a entrada já valida
             self.saida(f"Lance ilegal: {e}")
             return True
+        if self.relogio is not None:
+            self.relogio.apertar()
         self.selecionada = None
         if self.assistente:
             for linha in self.assistente.taticas(antes, lance, self.cor_jogador):
@@ -269,7 +309,9 @@ class JogoTerminal:
     def _vez_do_jogador(self) -> bool:
         """Lê e executa uma entrada. Devolve False se o jogador quer sair."""
         try:
-            texto = self.entrada(f"Seu lance ({_nome_cor(self.cor_jogador)}): ")
+            texto = self.entrada(
+                f"Seu lance ({_nome_cor(self.cor_jogador)}){self._texto_relogio()}: "
+            )
         except (EOFError, KeyboardInterrupt):
             self.saida("")
             return False
@@ -316,6 +358,10 @@ class JogoTerminal:
         )
         if self.comentar_inicio:
             self._fala_da_ia(self.comentar_inicio())
+        if self.relogio is not None:
+            controle = self.relogio.controle.descricao
+            self.saida(f"Relógio: {controle} (minutos + segundos por lance).")
+            self.relogio.iniciar(self.partida.vez)
         precisa_mostrar = True
         while not self.partida.terminou:
             if self.partida.vez != self.cor_jogador:
@@ -333,8 +379,11 @@ class JogoTerminal:
             if not self._vez_do_jogador():
                 self.saida("Partida encerrada pelo jogador.")
                 break
+            self._tempo_acabou()  # o tempo pode ter zerado enquanto ele usava um comando
             precisa_mostrar = len(self.partida.lances) != antes
 
+        if self.relogio is not None:
+            self.relogio.parar()
         fim = self.partida.fim()
         if fim is not None:
             self._mostrar()
@@ -430,6 +479,11 @@ def main(argv: list[str] | None = None) -> None:
         "separados por pessoa",
     )
     parser.add_argument("--perfis", action="store_true", help="lista os perfis e sai")
+    parser.add_argument(
+        "--relogio",
+        metavar="MIN+SEG",
+        help="partida com relógio: minutos para cada um + segundos ganhos por lance (ex.: 10+5)",
+    )
     parser.add_argument("--partidas", action="store_true", help="lista as partidas gravadas e sai")
     parser.add_argument(
         "--exportar",
@@ -456,6 +510,12 @@ def main(argv: list[str] | None = None) -> None:
     nivel_arg = _ler_nivel(args.nivel) if args.nivel else False
     if args.nivel and nivel_arg is False:
         parser.error("--nivel deve ser de 1 a 5, ou A")
+    controle = None
+    if args.relogio:
+        try:
+            controle = ControleDeTempo.ler(args.relogio)
+        except ValueError as e:
+            parser.error(f"--relogio: {e}")
     verbete = None
     if args.exemplo:
         verbete = glossario.buscar(args.exemplo)
@@ -577,6 +637,7 @@ def main(argv: list[str] | None = None) -> None:
                 ascii=args.ascii,
                 fen=verbete.fen if verbete else None,
                 nome_jogador=perfil.nome_no_pgn,
+                relogio=Relogio(controle) if controle else None,
             ).rodar()
         finally:
             fechar = getattr(avaliador, "fechar", None)

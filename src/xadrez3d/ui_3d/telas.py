@@ -27,6 +27,11 @@ class Escolhas:
     iniciante: bool = False
     perfil: str = PRINCIPAL
     """Chave do perfil (pasta de dados) de quem joga."""
+    relogio: str | None = None
+    """Controle de tempo ("10+5"), ou None para jogar sem relógio."""
+
+
+RELOGIOS = [("Sem", None), ("5+3", "5+3"), ("10+5", "10+5"), ("15+10", "15+10")]
 
 
 class Opcoes(Entity):
@@ -41,9 +46,10 @@ class Opcoes(Entity):
         *,
         y: float,
         largura_total: float = 0.98,
+        x: float = -0.5,
     ):
         super().__init__(parent=camera.ui)
-        texto(rotulo, parent=self, position=(-0.5, y + 0.035), scale=1.1)
+        texto(rotulo, parent=self, position=(x, y + 0.035), scale=1.1)
         self.botoes: list[tuple[Button, object]] = []
         self.ao_mudar = ao_mudar
         largura = min(0.16, largura_total / len(opcoes) - 0.01)
@@ -52,7 +58,7 @@ class Opcoes(Entity):
                 nome,
                 lambda v=v: self.escolher(v),
                 parent=self,
-                position=(-0.5 + largura / 2 + i * (largura + 0.01), y - 0.02),
+                position=(x + largura / 2 + i * (largura + 0.01), y - 0.02),
                 scale=(largura, 0.05),
             )
             self.botoes.append((b, v))
@@ -164,6 +170,15 @@ class TelaInicial(Entity):
             escolhas.cor,
             lambda v: setattr(escolhas, "cor", v),
             y=0.08,
+        ).parent = self
+        Opcoes(
+            "Relógio (minutos + segundos por lance)",
+            RELOGIOS,
+            escolhas.relogio,
+            lambda v: setattr(escolhas, "relogio", v),
+            y=0.08,
+            x=0.0,
+            largura_total=0.48,
         ).parent = self
         niveis = [(f"{n} {NOMES_NIVEIS[n]}", n) for n in sorted(NIVEIS)]
         Opcoes(

@@ -20,6 +20,7 @@ from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
 from xadrez3d.aplicacao.sessao import Sessao, tutor_da_config
 from xadrez3d.config import Config, carregar_config
+from xadrez3d.core.relogio import ControleDeTempo, Relogio
 from xadrez3d.engine.niveis import NIVEIS
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.tutor import glossario
@@ -131,6 +132,7 @@ class Jogo:
             pasta_partidas=config.pasta_partidas,
             fen=fen,
             nome_jogador=self.perfil.nome_no_pgn,
+            relogio=Relogio(ControleDeTempo.ler(escolhas.relogio)) if escolhas.relogio else None,
         )
         self.controlador = c
         if aviso:
@@ -151,6 +153,9 @@ class Jogo:
                 else None,
                 iniciante=self.controlador.assistente is not None,
                 perfil=self.perfil.chave,
+                relogio=self.controlador.relogio.controle.descricao
+                if self.controlador.relogio
+                else None,
             )
             self.balao.enabled = False  # a tela de fim ocupa o lugar dele
             self.tela_fim = TelaFim(
@@ -220,6 +225,7 @@ def main(argv: list[str] | None = None) -> None:
         help="1 a 5, ou A; com --cor (ou --exemplo), pula a tela inicial",
     )
     parser.add_argument("--cor", choices=["brancas", "pretas"])
+    parser.add_argument("--relogio", metavar="MIN+SEG", help="partida com relógio (ex.: 10+5)")
     parser.add_argument("--iniciante", action="store_true", help="liga o modo iniciante")
     parser.add_argument(
         "--exemplo", metavar="TERMO", help="começa na posição de exemplo do glossário"
@@ -254,6 +260,11 @@ def main(argv: list[str] | None = None) -> None:
         if verbete is None:
             parser.error(f"--exemplo: termos são {glossario.lista_de_termos()}")
 
+    if args.relogio:
+        try:
+            ControleDeTempo.ler(args.relogio)
+        except ValueError as e:
+            parser.error(f"--relogio: {e}")
     config_base = carregar_config()
     if args.dados:
         config_base = replace(config_base, pasta_dados=Path(args.dados).resolve())
@@ -300,6 +311,7 @@ def main(argv: list[str] | None = None) -> None:
     escolhas = Escolhas(
         iniciante=args.iniciante or config.iniciante.ligado or verbete is not None,
         perfil=perfil.chave,
+        relogio=args.relogio,
     )
     if verbete is not None:
         escolhas.cor = chess.Board(verbete.fen).turn

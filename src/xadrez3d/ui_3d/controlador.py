@@ -17,8 +17,10 @@ from xadrez3d.aplicacao.assistente import Assistente
 from xadrez3d.aplicacao.sessao import Forca
 from xadrez3d.core.aberturas import nome_da_abertura
 from xadrez3d.core.partida import FimDeJogo, Partida
+from xadrez3d.core.relogio import Relogio
 from xadrez3d.engine.motor import FonteDeErros, escolher_lance
 from xadrez3d.engine.niveis import ParametrosForca
+from xadrez3d.engine.tempo import com_relogio
 from xadrez3d.tutor import Personalidade
 from xadrez3d.ui_3d.tarefas import Tarefas
 
@@ -33,7 +35,7 @@ PROMOCOES = (chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT)
 class Mensagem:
     texto: str
     tipo: str
-    """"ia" (fala da IA), "tutor", "aviso", "tatica", "info" ou "erro"."""
+    """"ia" (fala da IA), "tutor", "aviso", "tatica", "abertura", "info" ou "erro"."""
 
 
 def tipo_do_destino(tabuleiro: chess.Board, lance: chess.Move) -> str:
@@ -91,9 +93,11 @@ class Controlador:
         pasta_partidas: Path | None = None,
         fen: str | None = None,
         nome_jogador: str = "Jogador",
+        relogio: Relogio | None = None,
     ) -> None:
         """`ao_terminar`: grava e analisa a partida (roda na thread de trabalho).
-        `nome_jogador`: como o jogador aparece no PGN (o nome do perfil)."""
+        `nome_jogador`: como o jogador aparece no PGN (o nome do perfil). `relogio`: partida
+        com tempo; quem zerar perde."""
         self.forca = forca
         self.cor_jogador = cor_jogador
         self.tarefas = tarefas
@@ -105,6 +109,7 @@ class Controlador:
         self.ao_terminar = ao_terminar
         self.resumir = resumir
         self.pasta_partidas = pasta_partidas
+        self.relogio = relogio
 
         nome_ia = forca.descricao
         self.partida = Partida(
@@ -116,6 +121,7 @@ class Controlador:
                 "ModoIA": forca.modo,
                 "CorIA": "brancas" if cor_jogador == chess.BLACK else "pretas",
                 "Interface": "3D",
+                **({"TimeControl": relogio.controle.pgn} if relogio else {}),
             },
         )
 
@@ -172,6 +178,15 @@ class Controlador:
     def historico(self) -> list[str]:
         return historico_san(self.tabuleiro)
 
+    def tempos(self) -> tuple[float, float] | None:
+        """(segundos do jogador, segundos da IA), ou None sem relógio."""
+        if self.relogio is None:
+            return None
+        return (
+            self.relogio.restante(self.cor_jogador),
+            self.relogio.restante(not self.cor_jogador),
+        )
+
     def tipos_dos_destinos(self) -> dict[chess.Square, str]:
         t = self.tabuleiro
         return {casa: tipo_do_destino(t, lance) for casa, lance in self.destinos.items()}
@@ -191,12 +206,30 @@ class Controlador:
             self.tarefas.enviar(
                 lambda: p.inicio(self.forca.descricao), lambda t: self._dizer(t, "ia"), self._falhou
             )
+        if self.relogio is not None and not self.partida.terminou:
+            self.relogio.iniciar(self.partida.vez)
         if not self.partida.terminou and self.partida.vez != self.cor_jogador:
             self._vez_da_ia()
 
     def atualizar(self) -> None:
-        """Chamado a cada quadro pela cena: traz os resultados da thread de trabalho."""
+        """Chamado a cada quadro pela cena: traz os resultados da thread de trabalho e
+        confere o relógio."""
         self.tarefas.processar()
+        self._conferir_tempo()
+
+    def _conferir_tempo(self) -> bool:
+        """Se o tempo de alguém zerou, encerra a partida por tempo e devolve True."""
+        if self.relogio is None or self.encerrada:
+            return False
+        cor = self.relogio.estourou()
+        if cor is None:
+            return False
+        self.partida.encerrar_por_tempo(cor)
+        self._geracao += 1  # um lance da IA que chegue depois não vale
+        self.pensando = self.verificando = False
+        self.promocao = self.confirmacao = None
+        self._terminar()
+        return True
 
     # ------------------------------------------------------------------ cliques
 
@@ -285,12 +318,19 @@ class Controlador:
         """Joga o lance na partida e avisa a cena. Devolve a posição de antes."""
         antes = self.tabuleiro
         self.partida.fazer_lance(lance)
+        if self.relogio is not None:
+            self.relogio.apertar()
         self.ultimo = (antes, lance)
         self.versao += 1
         self._limpar_selecao()
         nome = nome_da_abertura(self.tabuleiro)
         if nome and nome != self.abertura:
-            self._dizer(f"Abertura: {nome}.", "info")
+            texto = f"Abertura: {nome}."
+            if self.mensagens and self.mensagens[-1].tipo == "abertura":
+                # O nome ficou mais preciso: troca a fala, para não encher o balão.
+                self.mensagens[-1] = Mensagem(texto, "abertura")
+            else:
+                self._dizer(texto, "abertura")
         self.abertura = nome
         return antes
 
@@ -310,6 +350,8 @@ class Controlador:
             )
 
     def _jogar(self, lance: chess.Move) -> None:
+        if self._conferir_tempo():  # o tempo zerou antes do lance: ele não vale
+            return
         antes = self._aplicar(lance)
         if self.partida.terminou:
             self._taticas(antes, lance)
@@ -329,10 +371,16 @@ class Controlador:
             self.memoria,
             self.escolher,
         )
+        if self.relogio is not None:
+            params = com_relogio(
+                params,
+                self.relogio.restante(not self.cor_jogador),
+                self.relogio.controle.incremento_s,
+            )
 
         def pronto(lance: chess.Move) -> None:
             self.pensando = False
-            if geracao != self._geracao or self.encerrada:
+            if geracao != self._geracao or self.encerrada or self._conferir_tempo():
                 return
             self._aplicar(lance)
             if self.personalidade is not None:
@@ -413,6 +461,8 @@ class Controlador:
 
     def _terminar(self) -> None:
         self.encerrada = True
+        if self.relogio is not None:
+            self.relogio.parar()
         self._limpar_selecao()
         self.fim = self.partida.fim()
         if not self.partida.lances:

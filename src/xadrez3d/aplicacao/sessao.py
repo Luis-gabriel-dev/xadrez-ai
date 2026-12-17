@@ -154,7 +154,8 @@ class Sessao:
 
         c = resumo.contagem()
         linhas = [
-            f"Análise da IA: {resumo.lances_ia} lances, {c['erro_grave']} erros graves, "
+            f"Análise da IA: {resumo.lances_ia} lance{'s' if resumo.lances_ia != 1 else ''}, "
+            f"{c['erro_grave']} erros graves, "
             f"{c['erro']} erros, {c['imprecisao']} imprecisões "
             f"(perda média {resumo.perda_media_cp:.0f} cp)."
         ]

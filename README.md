@@ -30,14 +30,17 @@ pytest
 Com o `.venv` ativado:
 
 ```bash
-xadrez-3d                              # tela inicial: perfil, cor, nível e modo iniciante
+xadrez-3d                              # tela inicial: perfil, cor, relógio, nível e modo iniciante
 xadrez-3d --perfil Ana                 # já com o perfil da Ana escolhido
+xadrez-3d --relogio 10+5               # já com o relógio de 10 minutos + 5 s por lance
 xadrez-3d --nivel 2 --cor pretas       # direto para a partida
 xadrez-3d --iniciante                  # já com o modo iniciante ligado
 xadrez-3d --exemplo en_passant         # começa na posição de exemplo de um termo do glossário
 ```
 
 Clique na peça e depois no destino. As cores dos destinos: verde é lance normal, vermelho é captura, azul é roque e roxo é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro) e Encerrar partida. As falas da IA e as explicações do tutor aparecem no balão, embaixo. No fim da partida, a tela mostra a análise do Stockfish, oferece o resumo explicado e um botão para abrir a partida no Lichess.
+
+Com relógio, o tempo de cada um aparece no painel; quem zera perde (ou empata, se o adversário não tiver material para dar mate). A IA divide o tempo que tem entre os lances. No terminal, o seu tempo conta enquanto você digita.
 
 Para o Lichess vão só os lances (e a posição inicial, se a partida começou de um exemplo): sem nomes, sem conta e sem criar partida pública. Partidas muito longas vão até onde o endereço permite.
 
@@ -57,6 +60,7 @@ Com o `.venv` ativado:
 xadrez                                 # pergunta o nível e a cor
 xadrez --nivel 3 --cor pretas          # direto
 xadrez --nivel A                       # "IA que aprende": começa fraca e sobe de nível
+xadrez --relogio 10+5                  # com relógio: 10 minutos + 5 s por lance; quem zera perde
 xadrez --ascii                         # peças em letras, se o terminal não mostrar ♔♕♖
 xadrez --estatisticas                  # erros graves da IA por partida e lições
 xadrez --progresso                     # gráfico dos erros graves, mudanças de nível e lições

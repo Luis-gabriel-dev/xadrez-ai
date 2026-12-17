@@ -26,6 +26,7 @@ class MotivoFim(Enum):
     MATERIAL_INSUFICIENTE = "material insuficiente"
     REPETICAO = "repetição de posição"
     CINQUENTA_LANCES = "regra dos 50 lances"
+    TEMPO = "tempo"
 
 
 _MOTIVOS = {
@@ -44,6 +45,11 @@ class FimDeJogo:
     resultado: str  # "1-0", "0-1" ou "1/2-1/2"
 
     def descricao(self) -> str:
+        if self.motivo == MotivoFim.TEMPO:
+            if self.vencedor is None:
+                return "Empate: o tempo acabou, mas quem sobrou não tem material para dar mate."
+            cor = "brancas" if self.vencedor == chess.WHITE else "pretas"
+            return f"Vitória das {cor}: o tempo do adversário acabou."
         if self.vencedor is None:
             return f"Empate por {self.motivo.value}."
         cor = "brancas" if self.vencedor == chess.WHITE else "pretas"
@@ -70,6 +76,7 @@ class Partida:
         self.pretas = pretas
         self.cabecalhos = dict(cabecalhos or {})
         self.inicio = datetime.now()
+        self._fim_por_tempo: FimDeJogo | None = None
 
     @property
     def tabuleiro(self) -> chess.Board:
@@ -97,14 +104,29 @@ class Partida:
         self._tabuleiro.push(lance)
         return san
 
+    def encerrar_por_tempo(self, cor: chess.Color) -> FimDeJogo:
+        """O tempo de `cor` acabou. O adversário ganha, a menos que não tenha material para
+        dar mate (aí é empate, como na regra oficial)."""
+        adversario = not cor
+        if self._tabuleiro.has_insufficient_material(adversario):
+            fim = FimDeJogo(MotivoFim.TEMPO, None, "1/2-1/2")
+        else:
+            fim = FimDeJogo(MotivoFim.TEMPO, adversario, "1-0" if adversario else "0-1")
+        self._fim_por_tempo = fim
+        return fim
+
     def desfazer(self) -> chess.Move | None:
         """Volta um lance (meio-lance). Devolve o lance desfeito ou None se não houver."""
+        if self._fim_por_tempo is not None:
+            return None
         if not self._tabuleiro.move_stack:
             return None
         return self._tabuleiro.pop()
 
     def fim(self) -> FimDeJogo | None:
         """Como a partida acabou, ou None se ela continua."""
+        if self._fim_por_tempo is not None:
+            return self._fim_por_tempo
         t = self._tabuleiro
         resultado = t.outcome(claim_draw=False)
         if resultado is not None:

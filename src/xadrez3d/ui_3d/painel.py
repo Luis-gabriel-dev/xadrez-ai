@@ -10,6 +10,7 @@ from collections.abc import Callable
 import chess
 from ursina import Button, Entity, Text, camera, color, destroy, time
 
+from xadrez3d.core.relogio import formatar
 from xadrez3d.ui_3d.controlador import Controlador
 
 FUNDO = color.rgba(0.08, 0.07, 0.07, 0.82)
@@ -20,6 +21,7 @@ COR_MENSAGEM = {
     "aviso": color.rgb(1.00, 0.65, 0.30),
     "tatica": color.rgb(1.00, 0.88, 0.40),
     "info": color.rgb(0.75, 0.75, 0.75),
+    "abertura": color.rgb(0.75, 0.75, 0.75),
     "erro": color.rgb(1.00, 0.45, 0.40),
 }
 NOME_PROMOCAO = {
@@ -86,6 +88,8 @@ class Painel(Entity):
             wordwrap=34,
         )
         self.situacao = texto(parent=self, position=(x0, 0.4), scale=1.0, wordwrap=30)
+        self.relogios = texto(parent=self, position=(x0, 0.36), scale=0.9)
+        self._relogios = ""
 
         botoes = [
             ("Dica", c.pedir_dica),
@@ -141,13 +145,27 @@ class Painel(Entity):
             texto_vez += " (xeque!)"
         return texto_vez
 
+    def _texto_relogios(self) -> str:
+        tempos = self.c.tempos()
+        if tempos is None:
+            return ""
+        voce, ia = tempos
+        return f"Você {formatar(voce)}    IA {formatar(ia)}"
+
     def update(self) -> None:
         self._pontos += time.dt
         c = self.c
+        relogios = self._texto_relogios()
+        if relogios != self._relogios:
+            self._relogios = relogios
+            trocar_texto(self.relogios, relogios)
         situacao = self._texto_situacao()
         if situacao != self._situacao:
             self._situacao = situacao
             trocar_texto(self.situacao, situacao)
+            # O relógio fica logo abaixo da situação, que pode quebrar em duas linhas.
+            altura = self.situacao.height * self.situacao.scale_y
+            self.relogios.y = self.situacao.y - altura - 0.01
             for b in self.botoes_da_partida:
                 b.enabled = not c.encerrada
         assinatura = (c.versao, tuple(c.texto_selecao))
@@ -177,13 +195,15 @@ class Balao(Entity):
         self.c = controlador
         self.fundo = fundo(parent=self, enabled=False)
         self.textos: list[Text] = []
-        self._vistas = -1
+        self._vistas: tuple | None = None
 
     def update(self) -> None:
         mensagens = self.c.mensagens
-        if len(mensagens) == self._vistas:
+        # A última fala pode ser trocada (o nome da abertura), sem mudar a quantidade.
+        vistas = (len(mensagens), mensagens[-1] if mensagens else None)
+        if vistas == self._vistas:
             return
-        self._vistas = len(mensagens)
+        self._vistas = vistas
         for t in self.textos:
             destroy(t)
         self.textos = []
