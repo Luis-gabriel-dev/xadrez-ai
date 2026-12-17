@@ -57,6 +57,7 @@ xadrez --nivel 3 --cor pretas          # direto
 xadrez --nivel A                       # "IA que aprende": começa fraca e sobe de nível
 xadrez --ascii                         # peças em letras, se o terminal não mostrar ♔♕♖
 xadrez --estatisticas                  # erros graves da IA por partida e lições
+xadrez --progresso                     # gráfico dos erros graves, mudanças de nível e lições
 xadrez --resumo                        # resumo explicado da última partida (ou --resumo N)
 xadrez --iniciante                     # modo iniciante (abaixo)
 xadrez --exemplo roque                 # começa na posição de exemplo de um termo do glossário

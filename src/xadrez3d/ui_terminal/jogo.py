@@ -15,6 +15,7 @@ from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
 from xadrez3d.aplicacao.modelos import linhas_bancada, linhas_modelos
 from xadrez3d.aplicacao.perfis import linhas_perfis
+from xadrez3d.aplicacao.progresso import linhas_progresso
 from xadrez3d.aplicacao.sessao import Forca, Sessao, tutor_da_config
 from xadrez3d.config import Config, carregar_config
 from xadrez3d.core.aberturas import nome_da_abertura
@@ -388,6 +389,11 @@ def main(argv: list[str] | None = None) -> None:
         "--estatisticas", action="store_true", help="mostra os erros da IA por partida e sai"
     )
     parser.add_argument(
+        "--progresso",
+        action="store_true",
+        help="progresso da IA: gráfico dos erros graves, mudanças de nível e lições; e sai",
+    )
+    parser.add_argument(
         "--resumo",
         nargs="?",
         type=int,
@@ -466,6 +472,10 @@ def main(argv: list[str] | None = None) -> None:
 
     with Memoria(config.caminho_banco) as memoria:
         sessao = Sessao(config, memoria, tutor=tutor_da_config(config, args.modelo))
+        if args.progresso:
+            for linha in linhas_progresso(memoria, ascii=args.ascii):
+                print(linha)
+            return
         if args.estatisticas:
             for linha in sessao.linhas_estatisticas():
                 print(linha)
