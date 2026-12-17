@@ -61,3 +61,14 @@ def test_iniciante_padrao_e_local(tmp_path: Path):
     )
     ini = carregar_config(tmp_path).iniciante
     assert ini.ligado and not ini.avisos and ini.taticas
+
+
+def test_sons_padrao_e_volume_limitado(tmp_path: Path):
+    (tmp_path / "config.toml").write_text(CONFIG_BASE, encoding="utf-8")
+    sons = carregar_config(tmp_path).sons
+    assert sons.ligado and sons.volume == 0.7
+    (tmp_path / "config.local.toml").write_text(
+        "[sons]\nligado = false\nvolume = 3\n", encoding="utf-8"
+    )
+    sons = carregar_config(tmp_path).sons
+    assert not sons.ligado and sons.volume == 1.0

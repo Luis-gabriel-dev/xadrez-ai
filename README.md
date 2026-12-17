@@ -38,9 +38,11 @@ xadrez-3d --iniciante                  # já com o modo iniciante ligado
 xadrez-3d --exemplo en_passant         # começa na posição de exemplo de um termo do glossário
 ```
 
-Clique na peça e depois no destino. As cores dos destinos: verde é lance normal, vermelho é captura, azul é roque e roxo é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro) e Encerrar partida. As falas da IA e as explicações do tutor aparecem no balão, embaixo. No fim da partida, a tela mostra a análise do Stockfish, oferece o resumo explicado e um botão para abrir a partida no Lichess.
+Clique na peça e depois no destino. As cores dos destinos: verde é lance normal, vermelho é captura, azul é roque e roxo é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro), Som e Encerrar. As falas da IA e as explicações do tutor aparecem no balão, embaixo. No fim da partida, a tela mostra a análise do Stockfish, oferece o resumo explicado e um botão para abrir a partida no Lichess.
 
 Com relógio, o tempo de cada um aparece no painel; quem zera perde (ou empata, se o adversário não tiver material para dar mate). A IA divide o tempo que tem entre os lances. No terminal, o seu tempo conta enquanto você digita.
+
+Os sons (lance, captura, xeque, roque, fim e aviso) são gerados pelo próprio jogo em `assets/sons/`, sem arquivos de terceiros. O aviso toca antes de um lance perigoso no modo iniciante e quando o seu relógio passa de 10 s. Para desligar de vez, ou mudar o volume, use `[sons]` no `config.local.toml`. Depois de mudar a síntese em `aplicacao/sons.py`, rode `python -m xadrez3d.aplicacao.sons` para gravar os arquivos de novo.
 
 Para o Lichess vão só os lances (e a posição inicial, se a partida começou de um exemplo): sem nomes, sem conta e sem criar partida pública. Partidas muito longas vão até onde o endereço permite.
 

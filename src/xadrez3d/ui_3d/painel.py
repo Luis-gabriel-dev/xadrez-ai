@@ -12,6 +12,7 @@ from ursina import Button, Entity, Text, camera, color, destroy, time
 
 from xadrez3d.core.relogio import formatar
 from xadrez3d.ui_3d.controlador import Controlador
+from xadrez3d.ui_3d.sons import Sons
 
 FUNDO = color.rgba(0.08, 0.07, 0.07, 0.82)
 COR_BOTAO = color.rgb(0.30, 0.22, 0.16)
@@ -72,7 +73,9 @@ def trocar_texto(t: Text, conteudo: str) -> None:
 class Painel(Entity):
     """Lado direito: quem joga, situação, botões, histórico e os destinos (modo iniciante)."""
 
-    def __init__(self, controlador: Controlador, *, virar: Callable[[], None]) -> None:
+    def __init__(
+        self, controlador: Controlador, *, virar: Callable[[], None], sons: Sons | None = None
+    ) -> None:
         super().__init__(parent=camera.ui)
         self.c = controlador
         x0 = 0.43
@@ -109,12 +112,18 @@ class Painel(Entity):
             )
             if nome != "Virar":
                 self.botoes_da_partida.append(b)
+        self.sons = sons
+        self.botao_som: Button | None = None
+        if sons is not None:
+            self.botao_som = botao(
+                self._texto_som(), self._alternar_som, parent=self, position=(x0 + 0.09, 0.20)
+            )
         encerrar = botao(
-            "Encerrar partida",
+            "Encerrar" if sons is not None else "Encerrar partida",
             c.encerrar,
             parent=self,
-            position=(x0 + 0.182, 0.20),
-            scale=(0.355, 0.045),
+            position=(x0 + 0.275, 0.20) if sons is not None else (x0 + 0.182, 0.20),
+            scale=(0.17, 0.045) if sons is not None else (0.355, 0.045),
             color=color.rgb(0.45, 0.18, 0.15),
         )
         self.botoes_da_partida.append(encerrar)
@@ -126,6 +135,14 @@ class Painel(Entity):
         self._assinatura: tuple | None = None
         self._situacao = ""
         self._pontos = 0.0
+
+    def _texto_som(self) -> str:
+        return "Som: ligado" if self.sons and self.sons.ligado else "Som: mudo"
+
+    def _alternar_som(self) -> None:
+        if self.sons is not None and self.botao_som is not None:
+            self.sons.alternar()
+            self.botao_som.text = self._texto_som()
 
     def _texto_situacao(self) -> str:
         c = self.c

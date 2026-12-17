@@ -84,6 +84,13 @@ class ConfigAprendizado:
 
 
 @dataclass(frozen=True)
+class ConfigSons:
+    ligado: bool = True
+    volume: float = 0.7
+    """De 0 a 1."""
+
+
+@dataclass(frozen=True)
 class Config:
     stockfish: ConfigStockfish
     ollama: ConfigOllama
@@ -92,6 +99,7 @@ class Config:
     aprendizado: ConfigAprendizado = ConfigAprendizado()
     tutor: ConfigTutor = ConfigTutor()
     iniciante: ConfigIniciante = ConfigIniciante()
+    sons: ConfigSons = ConfigSons()
 
     @property
     def caminho_banco(self) -> Path:
@@ -133,6 +141,7 @@ def carregar_config(raiz: Path | None = None) -> Config:
     an, ap = dados.get("analise", {}), dados.get("aprendizado", {})
     tu = dados.get("tutor", {})
     ini = dados.get("iniciante", {})
+    so = dados.get("sons", {})
     return Config(
         stockfish=ConfigStockfish(
             caminho=_resolver(raiz, sf["caminho"]),
@@ -168,5 +177,9 @@ def carregar_config(raiz: Path | None = None) -> Config:
             taticas=bool(ini.get("taticas", True)),
             profundidade=int(ini.get("profundidade", 12)),
             limiar_aviso_cp=int(ini.get("limiar_aviso_cp", 200)),
+        ),
+        sons=ConfigSons(
+            ligado=bool(so.get("ligado", True)),
+            volume=min(1.0, max(0.0, float(so.get("volume", 0.7)))),
         ),
     )

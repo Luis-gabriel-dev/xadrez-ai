@@ -55,3 +55,9 @@ avisos = true           # "Tem certeza?" antes de entregar uma peça ou permitir
 taticas = true          # aponta garfos, cravadas, espetos e ataques descobertos
 profundidade = 12       # Stockfish durante a partida (rápido; a análise do fim usa a de cima)
 limiar_aviso_cp = 200   # perda mínima (centipeões) para o aviso do Stockfish
+
+[sons]
+# Sons do jogo 3D (lance, captura, xeque, roque, fim e aviso), gerados pelo próprio jogo
+# em assets/sons/. Durante a partida, o botão "Som" do painel liga e desliga.
+ligado = true
+volume = 0.7            # de 0 a 1

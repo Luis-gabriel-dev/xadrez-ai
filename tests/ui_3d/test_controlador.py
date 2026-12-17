@@ -175,10 +175,12 @@ def test_aviso_antes_de_entregar_a_dama(tarefas):
     av = AvaliadorFalso()
     av.definir(antes, 0, "f1c4")
     av.definir(depois, -800, "e8f7")
-    c = criar(tarefas, "a7a6", "b8c6", "e8f7", assistente=assistente(av))
+    tocados = []
+    c = criar(tarefas, "a7a6", "b8c6", "e8f7", assistente=assistente(av), tocar=tocados.append)
     clicar(c, "e2", "e4", "d1", "h5")
     clicar(c, "h5", "f7")
     assert c.confirmacao is not None
+    assert tocados[-1] == "aviso"
     lance, texto = c.confirmacao
     assert texto.startswith("Tem certeza? Esse lance deixa sua dama em f7 sem defesa")
     assert c.bloqueado
@@ -366,3 +368,38 @@ def test_nome_da_abertura_nao_troca_fala_de_outro_tipo(tarefas):
     clicar(c, "e2", "e4")
     tipos = [m.tipo for m in c.mensagens]
     assert tipos == ["abertura", "tutor", "abertura"]
+
+
+def test_sons_dos_lances_e_do_fim(tarefas):
+    tocados = []
+    c = criar(tarefas, "e7e5", "b8c6", "g8f6", tocar=tocados.append)
+    clicar(c, "e2", "e4", "f1", "c4", "d1", "h5", "h5", "f7")
+    assert tocados == ["lance"] * 6 + ["xeque", "fim"]
+
+
+def test_som_de_captura_e_de_desfazer_nao_toca(tarefas):
+    tocados = []
+    c = criar(tarefas, "d7d5", "d8d5", tocar=tocados.append)
+    clicar(c, "e2", "e4", "e4", "d5")
+    assert tocados == ["lance", "lance", "captura", "captura"]
+    c.desfazer()
+    assert len(tocados) == 4
+
+
+def test_aviso_de_pouco_tempo_toca_uma_vez(tarefas):
+    from xadrez3d.core.relogio import ControleDeTempo, Relogio
+
+    hora = HoraFalsa()
+    tocados = []
+    relogio = Relogio(ControleDeTempo.ler("1+0"), agora=hora)
+    c = criar(tarefas, relogio=relogio, tocar=tocados.append)
+    hora.agora = 49
+    c.atualizar()
+    assert tocados == []
+    hora.agora = 51
+    c.atualizar()
+    c.atualizar()
+    assert tocados == ["aviso"]
+    hora.agora = 61
+    c.atualizar()
+    assert tocados == ["aviso", "fim"]

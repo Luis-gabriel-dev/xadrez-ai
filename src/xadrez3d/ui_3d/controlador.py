@@ -13,6 +13,7 @@ from pathlib import Path
 
 import chess
 
+from xadrez3d.aplicacao import sons
 from xadrez3d.aplicacao.assistente import Assistente
 from xadrez3d.aplicacao.sessao import Forca
 from xadrez3d.core.aberturas import nome_da_abertura
@@ -29,6 +30,8 @@ EscolherLance = Callable[
 ]
 
 PROMOCOES = (chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT)
+POUCO_TEMPO_S = 10
+"""Com o relógio, o som de aviso toca uma vez quando o tempo do jogador fica abaixo disto."""
 
 
 @dataclass(frozen=True)
@@ -94,10 +97,12 @@ class Controlador:
         fen: str | None = None,
         nome_jogador: str = "Jogador",
         relogio: Relogio | None = None,
+        tocar: Callable[[str], None] | None = None,
     ) -> None:
         """`ao_terminar`: grava e analisa a partida (roda na thread de trabalho).
         `nome_jogador`: como o jogador aparece no PGN (o nome do perfil). `relogio`: partida
-        com tempo; quem zerar perde."""
+        com tempo; quem zerar perde. `tocar`: recebe o nome de um som de `aplicacao.sons`
+        (lance, captura, xeque, roque, fim, aviso) quando ele deve tocar."""
         self.forca = forca
         self.cor_jogador = cor_jogador
         self.tarefas = tarefas
@@ -110,6 +115,8 @@ class Controlador:
         self.resumir = resumir
         self.pasta_partidas = pasta_partidas
         self.relogio = relogio
+        self.tocar = tocar
+        self._avisou_tempo = False
 
         nome_ia = forca.descricao
         self.partida = Partida(
@@ -195,6 +202,10 @@ class Controlador:
         if texto:
             self.mensagens.append(Mensagem(texto, tipo))
 
+    def _tocar(self, som: str) -> None:
+        if self.tocar is not None:
+            self.tocar(som)
+
     def _falhou(self, erro: BaseException) -> None:
         self._dizer(f"Algo deu errado: {erro}", "erro")
 
@@ -223,6 +234,7 @@ class Controlador:
             return False
         cor = self.relogio.estourou()
         if cor is None:
+            self._avisar_pouco_tempo()
             return False
         self.partida.encerrar_por_tempo(cor)
         self._geracao += 1  # um lance da IA que chegue depois não vale
@@ -230,6 +242,17 @@ class Controlador:
         self.promocao = self.confirmacao = None
         self._terminar()
         return True
+
+    def _avisar_pouco_tempo(self) -> None:
+        r = self.relogio
+        if (
+            self._avisou_tempo
+            or r.controle.inicial_s <= 2 * POUCO_TEMPO_S
+            or r.restante(self.cor_jogador) >= POUCO_TEMPO_S
+        ):
+            return
+        self._avisou_tempo = True
+        self._tocar(sons.AVISO)
 
     # ------------------------------------------------------------------ cliques
 
@@ -293,6 +316,7 @@ class Controlador:
                 return
             if aviso:
                 self.confirmacao = (lance, aviso)
+                self._tocar(sons.AVISO)
             else:
                 self._jogar(lance)
 
@@ -318,6 +342,7 @@ class Controlador:
         """Joga o lance na partida e avisa a cena. Devolve a posição de antes."""
         antes = self.tabuleiro
         self.partida.fazer_lance(lance)
+        self._tocar(sons.som_do_lance(antes, lance))
         if self.relogio is not None:
             self.relogio.apertar()
         self.ultimo = (antes, lance)
@@ -463,6 +488,7 @@ class Controlador:
         self.encerrada = True
         if self.relogio is not None:
             self.relogio.parar()
+        self._tocar(sons.FIM)
         self._limpar_selecao()
         self.fim = self.partida.fim()
         if not self.partida.lances:

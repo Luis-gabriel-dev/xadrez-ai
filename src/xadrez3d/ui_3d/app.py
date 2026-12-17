@@ -27,6 +27,7 @@ from xadrez3d.tutor import glossario
 from xadrez3d.ui_3d.cena import Cena
 from xadrez3d.ui_3d.controlador import Controlador, Mensagem
 from xadrez3d.ui_3d.painel import Balao, Dialogos, Painel
+from xadrez3d.ui_3d.sons import Sons
 from xadrez3d.ui_3d.tarefas import Tarefas
 from xadrez3d.ui_3d.telas import Escolhas, TelaFim, TelaInicial
 
@@ -45,9 +46,11 @@ class Jogo:
         config_base: Config | None = None,
         perfil: perfis.Perfil | None = None,
         abrir_perfil: AbrirPerfil | None = None,
+        sons: Sons | None = None,
     ) -> None:
         """`config_base`: a configuração sem perfil (onde ficam as pastas dos perfis).
-        `abrir_perfil`: cria a sessão (banco) de outro perfil, quando a pessoa troca."""
+        `abrir_perfil`: cria a sessão (banco) de outro perfil, quando a pessoa troca.
+        `sons`: os sons do jogo (None = sem som)."""
         self.sessao = sessao
         self.tarefas = tarefas
         self.fen = fen
@@ -55,6 +58,7 @@ class Jogo:
         self.config_base = config_base or sessao.config
         self.perfil = perfil or perfis.perfil(self.config_base, perfis.PRINCIPAL)
         self.abrir_perfil = abrir_perfil
+        self.sons = sons
         self.sessoes_antigas: list[Sessao] = []
         """Sessões de perfis trocados: a análise delas pode estar rodando ao sair."""
         self.entidades: list = []
@@ -133,6 +137,7 @@ class Jogo:
             fen=fen,
             nome_jogador=self.perfil.nome_no_pgn,
             relogio=Relogio(ControleDeTempo.ler(escolhas.relogio)) if escolhas.relogio else None,
+            tocar=self.sons.tocar if self.sons else None,
         )
         self.controlador = c
         if aviso:
@@ -140,7 +145,8 @@ class Jogo:
         cena = Cena(c, bloquear_clique=lambda: self.tela_fim is not None)
         self.cena = cena
         self.balao = Balao(c)
-        self.entidades += [cena, Painel(c, virar=cena.virar), self.balao, Dialogos(c)]
+        self.painel = Painel(c, virar=cena.virar, sons=self.sons)
+        self.entidades += [cena, self.painel, self.balao, Dialogos(c)]
         self.entidades.append(Vigia(self))
         c.iniciar()
 
@@ -250,7 +256,8 @@ def main(argv: list[str] | None = None) -> None:
         default="",
         metavar="e2,e4,...",
         help="com --captura: casas clicadas antes da imagem; aceita também dica, explicar, "
-        "desfazer, encerrar, resumo, sim, nao, virar, nova, jogar e perfil=NOME (na tela inicial)",
+        "desfazer, encerrar, resumo, sim, nao, virar, som, nova, jogar e perfil=NOME "
+        "(na tela inicial)",
     )
     args = parser.parse_args(argv)
 
@@ -302,6 +309,7 @@ def main(argv: list[str] | None = None) -> None:
         config_base=config_base,
         perfil=perfil,
         abrir_perfil=abrir_perfil,
+        sons=Sons(config_base.sons),
     )
 
     # Fecha os Stockfish e os bancos antes de sair. Tem de ser antes do `sys.exit`: o
@@ -376,6 +384,7 @@ def _agendar_captura(jogo: Jogo, arquivo: Path, cliques: list[str]) -> None:
                 "sim": lambda: c.responder_aviso(True),
                 "nao": lambda: c.responder_aviso(False),
                 "virar": lambda: jogo.cena.virar(),
+                "som": lambda: jogo.painel._alternar_som(),  # o botão Som do painel
                 "nova": lambda: jogo.tela_fim.nova_partida(),  # o botão da tela de fim
             }
             if acao in botoes:
