@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import time as time_module
+import webbrowser
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -156,6 +157,7 @@ class Jogo:
                 self.controlador,
                 nova_partida=lambda: self.tela_inicial(escolhas),
                 sair=sair_do_jogo,
+                abrir_navegador=webbrowser.open,
             )
 
     def fechar(self) -> None:

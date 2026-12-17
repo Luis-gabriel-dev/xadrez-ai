@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import random
 import sys
+import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import chess
 from xadrez3d.analysis.avaliador import Avaliador
 from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
+from xadrez3d.aplicacao.exportar import exportar, linhas_partidas, url_da_partida
 from xadrez3d.aplicacao.modelos import linhas_bancada, linhas_modelos
 from xadrez3d.aplicacao.perfis import linhas_perfis
 from xadrez3d.aplicacao.progresso import linhas_progresso
@@ -35,6 +37,9 @@ from xadrez3d.ui_terminal.entrada import (
 
 Entrada = Callable[[str], str]
 Saida = Callable[[str], None]
+abrir_navegador: Callable[[str], object] = webbrowser.open
+"""Abre a URL no navegador (trocado nos testes)."""
+
 EscolherLance = Callable[
     [chess.Board, ParametrosForca, random.Random, FonteDeErros | None], chess.Move
 ]
@@ -425,6 +430,22 @@ def main(argv: list[str] | None = None) -> None:
         "separados por pessoa",
     )
     parser.add_argument("--perfis", action="store_true", help="lista os perfis e sai")
+    parser.add_argument("--partidas", action="store_true", help="lista as partidas gravadas e sai")
+    parser.add_argument(
+        "--exportar",
+        metavar="ARQUIVO.pgn",
+        help="grava as partidas (ou só a de --partida N) num arquivo PGN e sai",
+    )
+    parser.add_argument("--partida", type=int, metavar="N", help="a partida de --exportar")
+    parser.add_argument(
+        "--lichess",
+        nargs="?",
+        type=int,
+        const=0,
+        metavar="N",
+        help="abre a análise da última partida (ou da N) no Lichess, no navegador, e sai; "
+        "vão só os lances",
+    )
     parser.add_argument(
         "--exemplo",
         metavar="TERMO",
@@ -472,6 +493,29 @@ def main(argv: list[str] | None = None) -> None:
 
     with Memoria(config.caminho_banco) as memoria:
         sessao = Sessao(config, memoria, tutor=tutor_da_config(config, args.modelo))
+        if args.partidas:
+            for linha in linhas_partidas(memoria):
+                print(linha)
+            return
+        if args.exportar:
+            try:
+                n = exportar(memoria, Path(args.exportar), args.partida)
+            except ValueError as e:
+                print(f"Nada exportado: {e}.")
+                return
+            print(f"{n} partida(s) exportada(s) para {Path(args.exportar).resolve()}")
+            return
+        if args.lichess is not None:
+            try:
+                url, completa = url_da_partida(memoria, args.lichess or None)
+            except ValueError as e:
+                print(f"Não deu para abrir no Lichess: {e}.")
+                return
+            if not completa:
+                print("A partida é longa demais para o endereço: vão só os primeiros lances.")
+            print(f"Abrindo no navegador: {url}")
+            abrir_navegador(url)
+            return
         if args.progresso:
             for linha in linhas_progresso(memoria, ascii=args.ascii):
                 print(linha)

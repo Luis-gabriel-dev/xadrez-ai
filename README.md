@@ -37,7 +37,9 @@ xadrez-3d --iniciante                  # já com o modo iniciante ligado
 xadrez-3d --exemplo en_passant         # começa na posição de exemplo de um termo do glossário
 ```
 
-Clique na peça e depois no destino. As cores dos destinos: verde é lance normal, vermelho é captura, azul é roque e roxo é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro) e Encerrar partida. As falas da IA e as explicações do tutor aparecem no balão, embaixo. No fim da partida, a tela mostra a análise do Stockfish e oferece o resumo explicado.
+Clique na peça e depois no destino. As cores dos destinos: verde é lance normal, vermelho é captura, azul é roque e roxo é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro) e Encerrar partida. As falas da IA e as explicações do tutor aparecem no balão, embaixo. No fim da partida, a tela mostra a análise do Stockfish, oferece o resumo explicado e um botão para abrir a partida no Lichess.
+
+Para o Lichess vão só os lances (e a posição inicial, se a partida começou de um exemplo): sem nomes, sem conta e sem criar partida pública. Partidas muito longas vão até onde o endereço permite.
 
 O mesmo jogo existe no terminal (abaixo). As duas interfaces usam a mesma memória, a mesma análise e o mesmo tutor.
 
@@ -63,6 +65,9 @@ xadrez --iniciante                     # modo iniciante (abaixo)
 xadrez --exemplo roque                 # começa na posição de exemplo de um termo do glossário
 xadrez --perfil Ana                    # joga com o perfil da Ana (criado se não existir)
 xadrez --perfis                        # lista os perfis
+xadrez --partidas                      # lista as partidas gravadas
+xadrez --exportar minhas.pgn           # todas as partidas num PGN (ou só uma: --partida N)
+xadrez --lichess                       # abre a análise da última partida no Lichess (ou --lichess N)
 ```
 
 Lances em SAN (`e4`, `Nf3`, `O-O`, `exd5`, `e8=Q`) ou UCI (`e2e4`, `g1f3`). Comandos: `lances`, `desfazer`, `estatisticas`, `glossario [termo]`, `ajuda`, `sair`. As partidas ficam salvas em PGN em `data/partidas/`.

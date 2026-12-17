@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import chess
 from ursina import Button, Entity, InputField, camera, color, destroy
 
+from xadrez3d.aplicacao.exportar import url_lichess
 from xadrez3d.aplicacao.perfis import PRINCIPAL, TAMANHO_MAXIMO, criar_perfil, listar_perfis
 from xadrez3d.config import Config
 from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS
@@ -208,7 +209,9 @@ class TelaFim(Entity):
         *,
         nova_partida: Callable[[], None],
         sair: Callable[[], None],
+        abrir_navegador: Callable[[str], object] | None = None,
     ) -> None:
+        """`abrir_navegador`: abre a análise no Lichess (sem ele, o botão não aparece)."""
         super().__init__(parent=camera.ui)
         self.c = controlador
         self.nova_partida = nova_partida
@@ -238,8 +241,25 @@ class TelaFim(Entity):
             scale=(0.25, 0.055),
             color=color.rgb(0.18, 0.42, 0.24),
         )
-        botao("Sair", sair, parent=self, position=(0.1, -0.39), scale=(0.2, 0.055))
+        botao("Sair", sair, parent=self, position=(0.04, -0.39), scale=(0.15, 0.055))
+        self.abrir_navegador = abrir_navegador
+        self.botao_lichess = botao(
+            "Abrir no Lichess",
+            self.abrir_lichess,
+            parent=self,
+            position=(0.25, -0.39),
+            scale=(0.24, 0.055),
+        )
+        self.botao_lichess.enabled = abrir_navegador is not None and bool(c.partida.lances)
         self._assinatura: tuple | None = None
+
+    def abrir_lichess(self) -> None:
+        """Abre a análise da partida no Lichess (vão só os lances)."""
+        if self.abrir_navegador is None:
+            return
+        url, completa = url_lichess(self.c.partida.pgn(), self.c.cor_jogador)
+        self.abrir_navegador(url)
+        self.botao_lichess.text = "Aberto no navegador" if completa else "Aberto (só o começo)"
 
     def update(self) -> None:
         c = self.c

@@ -117,6 +117,18 @@ def _cor_texto(cor: chess.Color) -> str:
     return "brancas" if cor == chess.WHITE else "pretas"
 
 
+def _partida_gravada(r: sqlite3.Row) -> PartidaGravada:
+    return PartidaGravada(
+        id=r["id"],
+        data=r["data"],
+        resultado=r["resultado"],
+        nivel=r["nivel"],
+        modo=r["modo"],
+        cor_ia=chess.WHITE if r["cor_ia"] == "brancas" else chess.BLACK,
+        pgn=r["pgn"],
+    )
+
+
 def _uci(lance: chess.Move | None) -> str | None:
     return lance.uci() if lance else None
 
@@ -197,6 +209,17 @@ class LanceDaPartida:
     perda_cp: int
     categoria: str
     tipo: str
+
+
+@dataclass(frozen=True)
+class PartidaGravada:
+    id: int
+    data: str
+    resultado: str
+    nivel: int
+    modo: str
+    cor_ia: chess.Color
+    pgn: str
 
 
 @dataclass(frozen=True)
@@ -288,6 +311,20 @@ class Memoria:
 
     def total_partidas(self) -> int:
         return self._con.execute("SELECT COUNT(*) FROM partidas").fetchone()[0]
+
+    def partidas(self) -> list[PartidaGravada]:
+        """Todas as partidas gravadas, da mais antiga para a mais nova."""
+        linhas = self._con.execute(
+            "SELECT id, data, resultado, nivel, modo, cor_ia, pgn FROM partidas ORDER BY id"
+        ).fetchall()
+        return [_partida_gravada(r) for r in linhas]
+
+    def partida(self, partida_id: int) -> PartidaGravada | None:
+        r = self._con.execute(
+            "SELECT id, data, resultado, nivel, modo, cor_ia, pgn FROM partidas WHERE id = ?",
+            (partida_id,),
+        ).fetchone()
+        return _partida_gravada(r) if r else None
 
     # ------------------------------------------------------------------ erros
 
