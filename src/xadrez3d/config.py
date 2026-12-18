@@ -6,12 +6,22 @@ por parâmetro, sem ler a configuração por conta própria.
 
 from __future__ import annotations
 
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-RAIZ_PROJETO = Path(__file__).resolve().parents[2]
+
+def raiz_do_projeto() -> Path:
+    """Onde ficam `config.toml`, `assets/`, `data/` e `tools/`: a raiz do repositório, ou,
+    no executável do PyInstaller, a pasta do `.exe`."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[2]
+
+
+RAIZ_PROJETO = raiz_do_projeto()
 
 
 @dataclass(frozen=True)

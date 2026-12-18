@@ -116,13 +116,17 @@ class Painel(Entity):
         self.botao_som: Button | None = None
         if sons is not None:
             self.botao_som = botao(
-                self._texto_som(), self._alternar_som, parent=self, position=(x0 + 0.09, 0.20)
+                # Na coluna do Virar: os dois ficam quando a partida acaba.
+                self._texto_som(),
+                self._alternar_som,
+                parent=self,
+                position=(x0 + 0.275, 0.20),
             )
         encerrar = botao(
             "Encerrar" if sons is not None else "Encerrar partida",
             c.encerrar,
             parent=self,
-            position=(x0 + 0.275, 0.20) if sons is not None else (x0 + 0.182, 0.20),
+            position=(x0 + 0.09, 0.20) if sons is not None else (x0 + 0.182, 0.20),
             scale=(0.17, 0.045) if sons is not None else (0.355, 0.045),
             color=color.rgb(0.45, 0.18, 0.15),
         )

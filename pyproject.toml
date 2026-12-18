@@ -24,6 +24,9 @@ dev = [
     "pytest>=8",
     "ruff>=0.6",
 ]
+empacotar = [
+    "pyinstaller>=6",  # python empacotar.py (executável em dist/xadrez3d/)
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

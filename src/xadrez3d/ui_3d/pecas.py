@@ -15,7 +15,9 @@ from ursina import BoxCollider, Entity, Vec3, color
 from ursina.models.procedural.cylinder import Cylinder
 from ursina.shaders import lit_with_shadows_shader
 
-PASTA_MODELOS = Path(__file__).resolve().parents[3] / "assets" / "modelos"
+from xadrez3d.config import RAIZ_PROJETO
+
+PASTA_MODELOS = RAIZ_PROJETO / "assets" / "modelos"
 
 COR_BRANCAS = color.rgb(0.97, 0.94, 0.86)
 COR_PRETAS = color.rgb(0.16, 0.13, 0.12)

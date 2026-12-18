@@ -19,6 +19,15 @@ O Stockfish 19 fica em `tools/stockfish/stockfish.exe`, que não vai para o git.
 caminho = "C:/caminho/para/stockfish.exe"
 ```
 
+## Executável (sem instalar Python)
+
+```bash
+pip install -e ".[empacotar]"   # o PyInstaller, só no venv
+python empacotar.py              # cria dist/xadrez3d/ (~270 MB, leva 1 a 2 minutos)
+```
+
+A pasta `dist/xadrez3d/` tem `xadrez-3d.exe` (o jogo em 3D), `xadrez.exe` (o terminal), o `config.toml`, os sons e o Stockfish. Ela pode ser copiada para outro computador com Windows. A memória da IA e as partidas ficam em `dist/xadrez3d/data/`, separadas das do projeto; para levar as suas, copie a pasta `data/` para lá. Empacotar de novo guarda e devolve o `data/` e o `config.local.toml` que estiverem na pasta. O Ollama não vai junto: sem ele, o jogo funciona sem os textos do tutor. O python-chess e o Stockfish são GPL 3; se for distribuir o executável, o código do projeto vai junto com a mesma licença.
+
 ## Testes
 
 ```bash
