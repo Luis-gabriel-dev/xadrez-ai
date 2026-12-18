@@ -6,16 +6,35 @@
 [ext_resource type="Script" path="res://scripts/pecas.gd" id="4_pecas"]
 [ext_resource type="Script" path="res://scripts/camera_orbital.gd" id="5_camera"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_ceu"]
+[ext_resource type="Shader" path="res://shaders/ceu_espacial.gdshader" id="6_ceu"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ceu"]
+shader = ExtResource("6_ceu")
 
 [sub_resource type="Sky" id="Sky_ceu"]
-sky_material = SubResource("ProceduralSkyMaterial_ceu")
+sky_material = SubResource("ShaderMaterial_ceu")
 
 [sub_resource type="Environment" id="Environment_ambiente"]
 background_mode = 2
 sky = SubResource("Sky_ceu")
 ambient_light_source = 3
-tonemap_mode = 2
+ambient_light_energy = 0.5
+reflected_light_source = 2
+tonemap_mode = 3
+tonemap_exposure = 1.1
+ssr_enabled = true
+ssr_max_steps = 96
+ssr_fade_in = 0.1
+ssr_fade_out = 1.5
+ssr_depth_tolerance = 0.3
+ssao_enabled = true
+ssao_radius = 0.5
+ssao_intensity = 1.5
+glow_enabled = true
+glow_intensity = 0.7
+glow_bloom = 0.04
+glow_blend_mode = 1
+glow_hdr_threshold = 1.2
 
 [node name="Principal" type="Node3D"]
 script = ExtResource("1_principal")
@@ -25,7 +44,17 @@ environment = SubResource("Environment_ambiente")
 
 [node name="Sol" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.409576, 0.286788, 0, 0.573576, 0.819152, -0.5, -0.709406, 0.496732, 0, 8, 0)
+light_color = Color(0.78, 0.84, 1, 1)
+light_energy = 1.3
+light_angular_distance = 1.0
+light_specular = 0.35
 shadow_enabled = true
+
+[node name="Preenchimento" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, 0.433013, -0.75, 0, 6, 0)
+light_color = Color(1, 0.55, 0.82, 1)
+light_energy = 0.35
+light_specular = 0.0
 
 [node name="Tabuleiro" type="Node3D" parent="."]
 script = ExtResource("3_tabuleiro")

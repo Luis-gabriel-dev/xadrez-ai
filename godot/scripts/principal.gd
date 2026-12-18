@@ -23,7 +23,7 @@ func _ready() -> void:
 	conexao.erro_recebido.connect(func(m: String): push_warning("servidor: " + m))
 	conexao.caiu.connect(_ao_cair)
 	pecas.sincronizar(Xadrez.FEN_INICIAL)
-	var porta := porta_dos_argumentos(OS.get_cmdline_user_args())
+	var porta := porta_dos_argumentos(OS.get_cmdline_user_args(), OS.get_environment("XADREZ_PORTA"))
 	if porta > 0:
 		situacao.text = "Conectando..."
 		conexao.conectar(porta)
@@ -31,14 +31,16 @@ func _ready() -> void:
 		situacao.text = "Sem servidor: rode xadrez-servidor e abra a Godot com -- --porta N"
 
 
-static func porta_dos_argumentos(argumentos: PackedStringArray) -> int:
+## A porta vem de "-- --porta N". Sem ela, da variável de ambiente XADREZ_PORTA, que serve
+## para rodar pelo editor (que não repassa argumentos) durante o desenvolvimento.
+static func porta_dos_argumentos(argumentos: PackedStringArray, ambiente := "") -> int:
 	for i in argumentos.size():
 		var a := argumentos[i]
 		if a.begins_with("--porta="):
 			return int(a.substr(len("--porta=")))
 		if a == "--porta" and i + 1 < argumentos.size():
 			return int(argumentos[i + 1])
-	return 0
+	return int(ambiente) if ambiente.is_valid_int() else 0
 
 
 ## O estado da partida, ou {} na tela inicial.
@@ -58,7 +60,10 @@ func casa_na_tela(ponto: Vector2) -> String:
 
 ## Manda o clique numa casa; "" solta a peça escolhida.
 func clicar(casa: String) -> void:
-	conexao.enviar("clicar", {"casa": casa if casa != "" else null})
+	var valor: Variant = null
+	if casa != "":
+		valor = casa
+	conexao.enviar("clicar", {"casa": valor})
 
 
 func _ao_receber(novo: Dictionary) -> void:

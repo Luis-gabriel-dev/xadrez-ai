@@ -70,6 +70,10 @@ func _testar_porta() -> void:
 	conferir(Principal.porta_dos_argumentos(PackedStringArray(["--porta", "50123"])) == 50123, "--porta N")
 	conferir(Principal.porta_dos_argumentos(PackedStringArray(["--porta=4000"])) == 4000, "--porta=N")
 	conferir(Principal.porta_dos_argumentos(PackedStringArray([])) == 0, "sem porta")
+	conferir(Principal.porta_dos_argumentos(PackedStringArray([]), "47800") == 47800, "porta do ambiente")
+	conferir(Principal.porta_dos_argumentos(PackedStringArray([]), "abc") == 0, "ambiente inválido")
+	var ambos := Principal.porta_dos_argumentos(PackedStringArray(["--porta", "5"]), "47800")
+	conferir(ambos == 5, "o argumento ganha do ambiente")
 
 
 func _testar_pecas() -> void:

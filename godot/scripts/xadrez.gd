@@ -54,9 +54,9 @@ static func casa_do_raio(origem: Vector3, direcao: Vector3, pecas: Dictionary) -
 	var melhor_t := INF
 	var melhor := ""
 	for casa in pecas:
-		var t := _raio_no_cilindro(origem, direcao, casa_para_pos(casa), altura(pecas[casa]))
-		if t < melhor_t:
-			melhor_t = t
+		var t_peca := _raio_no_cilindro(origem, direcao, casa_para_pos(casa), altura(pecas[casa]))
+		if t_peca < melhor_t:
+			melhor_t = t_peca
 			melhor = casa
 	if melhor != "":
 		return melhor

@@ -3,10 +3,13 @@ extends Node3D
 ## As 64 casas, a moldura, as letras e os destaques. Desenha o que o estado manda:
 ## a casa escolhida, os destinos (com o tipo), o último lance e o rei em xeque.
 
-const CLARA := Color(0.87, 0.80, 0.66)
-const ESCURA := Color(0.46, 0.31, 0.20)
-const MOLDURA := Color(0.24, 0.15, 0.09)
-const LETRAS := Color(0.93, 0.88, 0.78)
+## Pedra polida preta e branca, com veios (shaders/pedra_polida.gdshader; docs/VISUAL.md).
+const PEDRA := preload("res://shaders/pedra_polida.gdshader")
+const CLARA := {"cor": Color(0.56, 0.56, 0.62), "cor_veio": Color(0.34, 0.31, 0.46), "forca_veio": 0.45}
+const ESCURA := {"cor": Color(0.015, 0.012, 0.022), "cor_veio": Color(0.24, 0.19, 0.32), "forca_veio": 0.5}
+const MOLDURA := Color(0.02, 0.015, 0.035)
+const LETRAS := Color(0.78, 0.74, 1.0)
+const FILETE := Color(0.55, 0.42, 1.0)
 
 const COR_DESTAQUE := {
 	"ultimo": Color(0.55, 0.75, 0.95, 0.40),
@@ -66,7 +69,10 @@ func _destacar(casa: String, tipo: String) -> void:
 
 func _marcar(casa: String, tipo: String) -> void:
 	var marca: MeshInstance3D = _marcas[casa]
-	marca.mesh = _anel if tipo == "captura" else _disco
+	var malha: Mesh = _disco
+	if tipo == "captura":
+		malha = _anel
+	marca.mesh = malha
 	(marca.material_override as StandardMaterial3D).albedo_color = COR_DESTINO.get(
 		tipo, COR_DESTINO["normal"]
 	)
@@ -74,8 +80,8 @@ func _marcar(casa: String, tipo: String) -> void:
 
 
 func _construir() -> void:
-	var clara := _material(CLARA)
-	var escura := _material(ESCURA)
+	var clara := _pedra(CLARA)
+	var escura := _pedra(ESCURA)
 	var bloco := BoxMesh.new()
 	bloco.size = Vector3(1.0, 0.1, 1.0)
 	var plano := PlaneMesh.new()
@@ -122,9 +128,14 @@ func _construir() -> void:
 	var caixa := BoxMesh.new()
 	caixa.size = Vector3(9.0, 0.16, 9.0)
 	moldura.mesh = caixa
-	moldura.material_override = _material(MOLDURA)
+	var verniz := StandardMaterial3D.new()
+	verniz.albedo_color = MOLDURA
+	verniz.metallic = 0.4
+	verniz.roughness = 0.12
+	moldura.material_override = verniz
 	moldura.position = Vector3(0.0, -0.09, 0.0)
 	add_child(moldura)
+	_filetes()
 
 	for i in 8:
 		var coluna := Xadrez.COLUNAS[i]
@@ -132,6 +143,27 @@ func _construir() -> void:
 		_letra(coluna, Vector3(i - 3.5, 0.0, -4.25), 180.0)
 		_letra(str(i + 1), Vector3(-4.25, 0.0, 3.5 - i), 0.0)
 		_letra(str(i + 1), Vector3(4.25, 0.0, 3.5 - i), 180.0)
+
+
+## Dois filetes de luz na moldura: um na borda de fora e outro em volta das casas.
+func _filetes() -> void:
+	var luz := StandardMaterial3D.new()
+	luz.albedo_color = Color(0.0, 0.0, 0.0)
+	luz.emission_enabled = true
+	luz.emission = FILETE
+	luz.emission_energy_multiplier = 2.5
+	for meio in [4.47, 4.03]:
+		var lado: float = meio * 2.0 + 0.03
+		for i in 4:
+			var barra := MeshInstance3D.new()
+			var caixa := BoxMesh.new()
+			caixa.size = Vector3(lado, 0.012, 0.03)
+			barra.mesh = caixa
+			barra.material_override = luz
+			barra.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			barra.rotation_degrees.y = 90.0 * i
+			barra.position = Vector3(0.0, -0.004, meio).rotated(Vector3.UP, deg_to_rad(90.0 * i))
+			add_child(barra)
 
 
 func _letra(texto: String, pos: Vector3, giro: float) -> void:
@@ -149,10 +181,11 @@ func _letra(texto: String, pos: Vector3, giro: float) -> void:
 	add_child(rotulo)
 
 
-func _material(cor: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = cor
-	m.roughness = 0.6
+func _pedra(parametros: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = PEDRA
+	for nome in parametros:
+		m.set_shader_parameter(nome, parametros[nome])
 	return m
 
 
