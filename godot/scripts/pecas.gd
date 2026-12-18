@@ -12,9 +12,34 @@ const MALHAS := {
 	"k": preload("res://modelos/rei.res"),
 }
 
-## Materiais provisórios (pérola e ônix) até o vidro com a galáxia (docs/VISUAL.md).
-const BRANCA := Color(0.90, 0.90, 0.95)
-const PRETA := Color(0.05, 0.05, 0.07)
+## Vidro com a galáxia dentro (shaders/vidro_galaxia.gdshader; docs/VISUAL.md).
+const VIDRO := preload("res://shaders/vidro_galaxia.gdshader")
+## Brancas: vidro claro e transparente, galáxia azul e rosa bem viva.
+const BRANCA := {
+	"cor_vidro": Color(0.7, 0.75, 0.9),
+	"opacidade": 0.12,
+	"cor_borda": Color(0.7, 0.8, 1.0),
+	"brilho_borda": 0.8,
+	"cor_azul": Color(0.1, 0.45, 1.0),
+	"cor_rosa": Color(1.0, 0.3, 0.7),
+	"brilho_galaxia": 2.2,
+	"densidade_galaxia": 1.0,
+	"brilho_estrelas": 2.0,
+	"rugosidade": 0.03,
+}
+## Pretas: vidro fumê, mais escuro e menos transparente, galáxia mais apagada.
+const PRETA := {
+	"cor_vidro": Color(0.01, 0.008, 0.02),
+	"opacidade": 0.88,
+	"cor_borda": Color(0.4, 0.25, 0.85),
+	"brilho_borda": 0.45,
+	"cor_azul": Color(0.04, 0.12, 0.45),
+	"cor_rosa": Color(0.4, 0.08, 0.3),
+	"brilho_galaxia": 0.7,
+	"densidade_galaxia": 0.8,
+	"brilho_estrelas": 1.2,
+	"rugosidade": 0.05,
+}
 
 var _nos := {}  # casa -> Node3D
 var _letras := {}  # casa -> letra do FEN
@@ -31,7 +56,7 @@ func sincronizar(fen: String) -> void:
 			_letras.erase(casa)
 	for casa in novas:
 		if not _nos.has(casa):
-			var no := criar_peca(novas[casa])
+			var no := criar_peca(novas[casa], semente_da_casa(casa))
 			no.name = "Peca_" + casa
 			no.position = Xadrez.casa_para_pos(casa)
 			add_child(no)
@@ -48,17 +73,27 @@ func no_em(casa: String) -> Node3D:
 	return _nos.get(casa)
 
 
-static func criar_peca(letra: String) -> Node3D:
+## Uma semente fixa por casa de origem, entre 0 e 1: a galáxia da peça não muda quando ela anda.
+static func semente_da_casa(casa: String) -> float:
+	return float(absi(hash(casa)) % 1000) / 1000.0
+
+
+static func criar_peca(letra: String, semente := 0.0) -> Node3D:
 	var branca := letra == letra.to_upper()
 	var tipo := letra.to_lower()
 	var raiz := Node3D.new()
 	var corpo := MeshInstance3D.new()
 	corpo.name = "Corpo"
 	corpo.mesh = MALHAS[tipo]
-	corpo.set_surface_override_material(0, _material(branca))
-	# O bispo tem uma segunda superfície: o corte da mitra, que fica como um sulco escuro.
-	for s in range(1, corpo.mesh.get_surface_count()):
-		corpo.set_surface_override_material(s, _material_sulco())
+	corpo.material_override = material(branca)
+	corpo.set_instance_shader_parameter("semente", semente)
+	corpo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Vidro transparente não projeta sombra; uma cópia invisível só para a sombra.
+	var sombra := MeshInstance3D.new()
+	sombra.name = "Sombra"
+	sombra.mesh = corpo.mesh
+	sombra.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	corpo.add_child(sombra)
 	# No modelo o cavalo olha para +z; o branco precisa olhar para as pretas (-z).
 	if tipo == "n" and branca:
 		corpo.rotation_degrees.y = 180.0
@@ -66,19 +101,13 @@ static func criar_peca(letra: String) -> Node3D:
 	return raiz
 
 
-static func _material_sulco() -> StandardMaterial3D:
-	if not _materiais.has("sulco"):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.02, 0.015, 0.04)
-		m.roughness = 0.6
-		_materiais["sulco"] = m
-	return _materiais["sulco"]
-
-
-static func _material(branca: bool) -> StandardMaterial3D:
+## O material de vidro de uma cor (um só para todas as peças dela).
+static func material(branca: bool) -> ShaderMaterial:
 	if not _materiais.has(branca):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = BRANCA if branca else PRETA
-		m.roughness = 0.25 if branca else 0.18
+		var m := ShaderMaterial.new()
+		m.shader = VIDRO
+		var parametros: Dictionary = BRANCA if branca else PRETA
+		for nome in parametros:
+			m.set_shader_parameter(nome, parametros[nome])
 		_materiais[branca] = m
 	return _materiais[branca]

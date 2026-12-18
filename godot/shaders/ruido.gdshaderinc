@@ -36,6 +36,18 @@ float ruido(vec3 x) {
 	);
 }
 
+// Ruído fractal mais barato (3 oitavas), para quem chama muitas vezes por pixel (o vidro).
+float fbm3(vec3 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 3; i++) {
+		v += a * ruido(p);
+		p = p * 2.02 + vec3(1.3, 7.1, 4.7);
+		a *= 0.5;
+	}
+	return v / 0.875;
+}
+
 // Ruído fractal: 5 oitavas somadas, cada uma com o dobro da frequência e metade da força.
 float fbm(vec3 p) {
 	float v = 0.0;

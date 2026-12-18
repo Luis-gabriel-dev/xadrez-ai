@@ -101,8 +101,22 @@ func _testar_pecas() -> void:
 	var olhar_branco: Vector3 = cavalo_branco.get_node("Corpo").basis * Vector3.FORWARD
 	var olhar_preto: Vector3 = cavalo_preto.get_node("Corpo").basis * Vector3.FORWARD
 	conferir(olhar_branco.dot(olhar_preto) < -0.9, "os cavalos se olham")
+	# Vidro: as duas cores usam o shader da galáxia; a preta é mais opaca (fumê).
+	var corpo_branco: MeshInstance3D = cavalo_branco.get_node("Corpo")
+	var corpo_preto: MeshInstance3D = cavalo_preto.get_node("Corpo")
+	conferir(corpo_branco.material_override.shader == Pecas.VIDRO, "brancas de vidro")
+	conferir(corpo_preto.material_override.shader == Pecas.VIDRO, "pretas de vidro")
+	var opaca_branca: float = Pecas.material(true).get_shader_parameter("opacidade")
+	var opaca_preta: float = Pecas.material(false).get_shader_parameter("opacidade")
+	conferir(opaca_preta > opaca_branca + 0.3, "a preta é bem menos transparente")
 	cavalo_branco.free()
 	cavalo_preto.free()
+	var sementes := {}
+	for casa in ["a1", "b1", "e2", "e7", "h8"]:
+		var s := Pecas.semente_da_casa(casa)
+		conferir(s >= 0.0 and s < 1.0, "semente entre 0 e 1")
+		sementes[s] = true
+	conferir(sementes.size() == 5, "cada casa com uma semente própria")
 
 
 func _testar_tabuleiro() -> void:
