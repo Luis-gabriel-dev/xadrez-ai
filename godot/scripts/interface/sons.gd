@@ -7,6 +7,12 @@ extends Node
 const NOMES := ["lance", "captura", "xeque", "roque", "fim", "aviso"]
 
 var ligado := true
+## De 0 a 1 (`[sons] volume` do config.toml, que o xadrez-godot passa como --volume=V).
+var volume := 1.0:
+	set(v):
+		volume = clampf(v, 0.0, 1.0)
+		for jogador in _jogadores.values():
+			jogador.volume_db = linear_to_db(volume)
 var _jogadores := {}  # nome -> AudioStreamPlayer
 
 
@@ -24,6 +30,7 @@ func _init(pasta := "") -> void:
 		var jogador := AudioStreamPlayer.new()
 		jogador.name = nome
 		jogador.stream = audio
+		jogador.volume_db = linear_to_db(volume)
 		add_child(jogador)
 		_jogadores[nome] = jogador
 
@@ -31,6 +38,17 @@ func _init(pasta := "") -> void:
 ## assets/sons/ na raiz do repositório (o projeto Godot fica em godot/).
 static func pasta_padrao() -> String:
 	return ProjectSettings.globalize_path("res://").path_join("../assets/sons").simplify_path()
+
+
+## O som pedido na linha de comando: `--volume=V` e `--sem-som`.
+static func opcoes_dos_argumentos(argumentos: PackedStringArray) -> Dictionary:
+	var opcoes := {"ligado": true, "volume": 1.0}
+	for a in argumentos:
+		if a == "--sem-som":
+			opcoes["ligado"] = false
+		elif a.begins_with("--volume=") and a.substr(len("--volume=")).is_valid_float():
+			opcoes["volume"] = clampf(float(a.substr(len("--volume="))), 0.0, 1.0)
+	return opcoes
 
 
 func carregados() -> Array:

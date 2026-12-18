@@ -8,7 +8,9 @@ import subprocess
 
 import pytest
 
-from xadrez3d.config import RAIZ_PROJETO
+from xadrez3d.config import RAIZ_PROJETO, ConfigGodot, ConfigSons
+from xadrez3d.servidor.abrir_godot import comando_da_godot
+from xadrez3d.servidor.abrir_godot import rodar as rodar_xadrez_godot
 from xadrez3d.servidor.rede import servir
 
 from ..servidor.test_rede import criar_servidor
@@ -91,3 +93,25 @@ def test_cena_principal_joga_com_o_servidor(importado, tmp_path):
     pgns = list(tmp_path.rglob("*.pgn"))
     assert pgns, "a partida devia ter sido gravada"
     assert "1. e4 e5" in pgns[0].read_text(encoding="utf-8")
+
+
+def test_xadrez_godot_abre_a_tela_e_fecha_tudo(importado, tmp_path):
+    """O ciclo do `xadrez-godot` com a Godot de verdade (sem janela): ela conecta, recebe
+    o estado e fecha sozinha depois de alguns quadros; o servidor termina junto."""
+    servidor = criar_servidor(tmp_path)
+    godot = ConfigGodot(executavel=GODOT, projeto=PROJETO)
+    extras = ["--headless", "--quit-after", "240"]
+    try:
+        codigo = asyncio.run(
+            asyncio.wait_for(
+                rodar_xadrez_godot(
+                    servidor,
+                    lambda p: comando_da_godot(godot, p, ConfigSons(ligado=False), extras),
+                ),
+                90,
+            )
+        )
+    finally:
+        servidor.jogo.fechar()
+    assert codigo == 0
+    assert servidor.versao > 0  # mandou o estado para a tela

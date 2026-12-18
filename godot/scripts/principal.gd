@@ -40,6 +40,9 @@ func _ready() -> void:
 	animacoes.pousou.connect(func(nomes: Array): sons.tocar(nomes))
 	add_child(animacoes)
 	add_child(sons)
+	var som := Sons.opcoes_dos_argumentos(OS.get_cmdline_user_args())
+	sons.ligado = som["ligado"]
+	sons.volume = som["volume"]
 	animacoes.sincronizar_ja(Xadrez.FEN_INICIAL)
 	_montar_interface()
 	get_viewport().size_changed.connect(_acertar_estrelas_do_ceu)
@@ -66,6 +69,7 @@ func _montar_interface() -> void:
 			parte.comando.connect(_comando)
 	painel.virar.connect(camera.virar)
 	painel.alternar_som.connect(func(): painel.mostrar_som(sons.alternar()))
+	painel.mostrar_som(sons.ligado)
 
 
 ## A porta vem de "-- --porta N". Sem ela, da variável de ambiente XADREZ_PORTA, que serve

@@ -67,3 +67,9 @@ limiar_aviso_cp = 200   # perda mínima (centipeões) para o aviso do Stockfish
 # em assets/sons/. Durante a partida, o botão "Som" do painel liga e desliga.
 ligado = true
 volume = 0.7            # de 0 a 1
+
+[godot]
+# A tela Godot (xadrez-godot). Sem a Godot nesse caminho, o xadrez-godot explica o que
+# fazer; para usar outra instalação, mude o caminho no config.local.toml.
+executavel = "tools/godot/Godot_v4.8-stable_win64.exe"
+projeto = "godot"   # a pasta com o project.godot

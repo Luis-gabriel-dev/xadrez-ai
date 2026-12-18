@@ -113,6 +113,14 @@ class ConfigSons:
 
 
 @dataclass(frozen=True)
+class ConfigGodot:
+    executavel: Path
+    """O executável da Godot que abre a tela (`xadrez-godot`)."""
+    projeto: Path
+    """A pasta do projeto Godot (a que tem o project.godot)."""
+
+
+@dataclass(frozen=True)
 class Config:
     stockfish: ConfigStockfish
     ollama: ConfigOllama
@@ -122,6 +130,8 @@ class Config:
     tutor: ConfigTutor = ConfigTutor()
     iniciante: ConfigIniciante = ConfigIniciante()
     sons: ConfigSons = ConfigSons()
+    godot: ConfigGodot | None = None
+    """None só em configurações montadas à mão (testes); carregar_config sempre preenche."""
 
     @property
     def caminho_banco(self) -> Path:
@@ -164,6 +174,7 @@ def carregar_config(raiz: Path | None = None) -> Config:
     tu = dados.get("tutor", {})
     ini = dados.get("iniciante", {})
     so = dados.get("sons", {})
+    go = dados.get("godot", {})
     return Config(
         stockfish=ConfigStockfish(
             caminho=_resolver(raiz, sf["caminho"]),
@@ -206,5 +217,11 @@ def carregar_config(raiz: Path | None = None) -> Config:
         sons=ConfigSons(
             ligado=bool(so.get("ligado", True)),
             volume=min(1.0, max(0.0, float(so.get("volume", 0.7)))),
+        ),
+        godot=ConfigGodot(
+            executavel=_resolver(
+                raiz, str(go.get("executavel", "tools/godot/Godot_v4.8-stable_win64.exe"))
+            ),
+            projeto=_resolver(raiz, str(go.get("projeto", "godot"))),
         ),
     )

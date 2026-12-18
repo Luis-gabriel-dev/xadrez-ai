@@ -86,3 +86,20 @@ def test_embeddings_e_similaridade(tmp_path: Path):
     c = carregar_config(tmp_path)
     assert c.ollama.modelos_embeddings == ("bge-m3", "eg")
     assert c.tutor.similaridade_licao == 0.7
+
+
+def test_godot_padrao_e_local(tmp_path: Path):
+    (tmp_path / "config.toml").write_text(CONFIG_BASE, encoding="utf-8")
+    go = carregar_config(tmp_path).godot
+    assert go.executavel == tmp_path / "tools" / "godot" / "Godot_v4.8-stable_win64.exe"
+    assert go.projeto == tmp_path / "godot"
+    (tmp_path / "config.local.toml").write_text(
+        '[godot]\nexecutavel = "C:/Godot/godot.exe"\n', encoding="utf-8"
+    )
+    go = carregar_config(tmp_path).godot
+    assert go.executavel == Path("C:/Godot/godot.exe")
+    assert go.projeto == tmp_path / "godot"
+
+
+def test_godot_do_projeto_aponta_para_o_projeto_godot():
+    assert (carregar_config().godot.projeto / "project.godot").exists()

@@ -57,6 +57,17 @@ Para o Lichess vão só os lances (e a posição inicial, se a partida começou 
 
 O mesmo jogo existe no terminal (abaixo). As duas interfaces usam a mesma memória, a mesma análise e o mesmo tutor.
 
+### Na tela Godot (em construção)
+
+A nova tela 3D, com o tema espacial, roda na Godot 4.8; o jogo, a IA e o tutor continuam em Python. A Godot fica em `tools/godot/` (fora do git) ou onde `[godot] executavel` apontar no `config.local.toml`.
+
+```bash
+xadrez-godot                           # abre a Godot com a tela inicial
+xadrez-godot --nivel 2 --cor pretas    # as mesmas opções do xadrez-3d (menos --exemplo e --janela)
+```
+
+Na primeira vez ele prepara o projeto Godot (leva um minuto). Fechar a janela fecha tudo. O volume e o som desligado vêm de `[sons]`, como no `xadrez-3d`.
+
 ### Aberturas e perfis
 
 A IA conhece umas 60 aberturas (lista própria, em `src/xadrez3d/core/dados/aberturas.tsv`) e varia o começo das partidas entre elas. O nome da abertura aparece no jogo e no PGN.

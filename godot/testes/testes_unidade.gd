@@ -386,4 +386,11 @@ func _testar_interface() -> void:
 	conferir(not sons.alternar() and not sons.ligado, "o som desliga")
 	sons.tocar(["lance"])  # mudo: não faz nada
 	conferir(sons.alternar(), "e liga de novo")
+	sons.volume = 0.5
+	conferir(absf((sons.get_child(0) as AudioStreamPlayer).volume_db - linear_to_db(0.5)) < 1e-4, "volume nos sons")
+	var opcoes := Sons.opcoes_dos_argumentos(PackedStringArray(["--porta", "5", "--volume=0.25", "--sem-som"]))
+	conferir(opcoes == {"ligado": false, "volume": 0.25}, "som pela linha de comando: %s" % [opcoes])
+	opcoes = Sons.opcoes_dos_argumentos(PackedStringArray(["--volume=9"]))
+	conferir(opcoes == {"ligado": true, "volume": 1.0}, "volume limitado a 1")
+	conferir(Sons.opcoes_dos_argumentos(PackedStringArray([]))["volume"] == 1.0, "sem argumento, volume cheio")
 	sons.free()

@@ -20,6 +20,7 @@ xadrez = "xadrez3d.ui_terminal.jogo:main"
 xadrez-simular = "xadrez3d.ui_terminal.simulacao:main"
 xadrez-3d = "xadrez3d.ui_3d.app:main"
 xadrez-servidor = "xadrez3d.servidor.rede:main"
+xadrez-godot = "xadrez3d.servidor.abrir_godot:main"
 
 [project.optional-dependencies]
 dev = [

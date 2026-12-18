@@ -110,11 +110,8 @@ def _ler_nivel(texto: str) -> int | None:
     raise argparse.ArgumentTypeError("o nível é de 1 a 5, ou A")
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        description="Servidor da tela Godot: o jogo em Python, falando JSON por WebSocket."
-    )
-    parser.add_argument("--porta", type=int, default=0, help="porta (padrão: uma livre)")
+def argumentos_do_jogo(parser: argparse.ArgumentParser) -> None:
+    """Os argumentos da partida, iguais no `xadrez-servidor` e no `xadrez-godot`."""
     parser.add_argument("--perfil", metavar="NOME", help="perfil (criado se não existir)")
     parser.add_argument("--modelo", metavar="NOME", help="modelo do Ollama só nesta execução")
     parser.add_argument(
@@ -126,15 +123,18 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--cor", choices=["brancas", "pretas"])
     parser.add_argument("--relogio", metavar="MIN+SEG")
     parser.add_argument("--iniciante", action="store_true")
-    args = parser.parse_args(argv)
+
+
+def montar_servidor(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> tuple[Jogo, Servidor]:
+    """Abre a sessão do perfil e monta o jogo e o servidor com as escolhas da linha de
+    comando. Quem chama fecha o `Jogo` no fim."""
     if args.relogio:
         try:
             ControleDeTempo.ler(args.relogio)
         except ValueError as e:
             parser.error(f"--relogio: {e}")
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
     config_base = carregar_config()
     if args.dados:
         config_base = replace(config_base, pasta_dados=Path(args.dados).resolve())
@@ -157,6 +157,25 @@ def main(argv: list[str] | None = None) -> None:
     servidor = Servidor(
         jogo, escolhas=escolhas, partida_ja=args.nivel is not False and bool(args.cor)
     )
+    return jogo, servidor
+
+
+def saida_em_utf8() -> None:
+    """Acentos na saída e na ajuda (--help) mesmo num console em outra codificação."""
+    for fluxo in (sys.stdout, sys.stderr):
+        if hasattr(fluxo, "reconfigure"):
+            fluxo.reconfigure(encoding="utf-8", errors="replace")
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Servidor da tela Godot: o jogo em Python, falando JSON por WebSocket."
+    )
+    parser.add_argument("--porta", type=int, default=0, help="porta (padrão: uma livre)")
+    argumentos_do_jogo(parser)
+    saida_em_utf8()
+    args = parser.parse_args(argv)
+    jogo, servidor = montar_servidor(args, parser)
 
     def avisar(porta: int) -> None:
         print(f"PORTA {porta}", flush=True)
