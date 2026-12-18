@@ -1,10 +1,11 @@
 extends SceneTree
-## A cena principal de verdade, sem janela, joga 1. e4 contra um servidor Python:
+## A cena principal de verdade, sem janela, joga contra um servidor Python pela interface:
 ##   godot --headless --path godot --script res://testes/teste_conexao.gd -- --porta N
 ## O pytest (tests/godot/) sobe o servidor com a IA roteirizada para responder 1... e5.
-## O clique em e2 passa pelo raio da câmera, como o do mouse.
+## Jogar, Encerrar e Nova partida são os botões da interface; o clique em e2 passa pelo
+## raio da câmera, como o do mouse.
 
-const LIMITE_S := 20.0
+const LIMITE_S := 30.0
 
 var principal: Principal
 var passo := 0
@@ -26,10 +27,16 @@ func _process(_delta: float) -> bool:
 	match passo:
 		0:
 			if principal.estado.get("tela") == "inicial":
-				principal.conexao.enviar("jogar")
+				if not principal.tela_inicial.visible or principal.painel.visible:
+					return _falhar("na tela inicial, só a tela inicial aparece")
+				principal.tela_inicial.jogar.pressed.emit()
 				passo = 1
 		1:
 			if not p.is_empty():
+				if principal.tela_inicial.visible or not principal.painel.visible:
+					return _falhar("na partida, o painel aparece e a tela inicial some")
+				if principal.painel.situacao.text != p["situacao"]:
+					return _falhar("situação no painel: '%s'" % principal.painel.situacao.text)
 				var cam := principal.camera.camera
 				var ponto := cam.unproject_position(Xadrez.casa_para_pos("e2") + Vector3(0, 0.3, 0))
 				var casa := principal.casa_na_tela(ponto)
@@ -50,6 +57,8 @@ func _process(_delta: float) -> bool:
 			if parado and letras.get("e4") == "P" and letras.get("e5") == "p":
 				if p["historico"] != ["1. e4 e5"]:
 					return _falhar("histórico: %s" % [p["historico"]])
+				if not principal.painel.historico.text.contains("1. e4 e5"):
+					return _falhar("o painel devia mostrar 1. e4 e5")
 				# O peão andou (o mesmo nó, animado) e as duas peças pousaram no centro da casa.
 				if principal.pecas.no_em("e4") != peao_e2:
 					return _falhar("o peão de e4 devia ser o mesmo nó que saiu de e2")
@@ -57,9 +66,26 @@ func _process(_delta: float) -> bool:
 					if principal.pecas.no_em(casa).position != Xadrez.casa_para_pos(casa):
 						return _falhar("a peça de %s não pousou no lugar" % casa)
 				print("OK: 1. e4 e5 na cena")
-				principal.conexao.enviar("sair")
+				principal.painel.botoes["Encerrar"].pressed.emit()
 				passo = 4
 		4:
+			var fim = p.get("fim")
+			if fim is Dictionary and not fim.get("analisando"):
+				if not principal.tela_fim.visible or principal.tela_fim.titulo.text == "":
+					return _falhar("a tela de fim devia aparecer com o resultado")
+				if not principal.painel.botoes["Dica"].disabled:
+					return _falhar("no fim, os botões da partida ficam desligados")
+				print("OK: fim: " + principal.tela_fim.titulo.text)
+				principal.tela_fim.nova.pressed.emit()
+				passo = 5
+		5:
+			if principal.estado.get("tela") == "inicial":
+				if not principal.tela_inicial.visible or principal.tela_fim.visible:
+					return _falhar("Nova partida devia voltar à tela inicial")
+				print("OK: nova partida")
+				principal.conexao.enviar("sair")
+				passo = 6
+		6:
 			# Dá alguns quadros para o "sair" ir embora antes de fechar.
 			quadros_saindo += 1
 			if quadros_saindo > 10:

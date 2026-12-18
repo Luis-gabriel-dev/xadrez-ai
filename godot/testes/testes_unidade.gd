@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_testar_pecas()
 	_testar_tabuleiro()
 	_testar_animacoes()
+	_testar_interface()
 	print("%d falha(s)" % falhas)
 	quit(1 if falhas > 0 else 0)
 
@@ -205,3 +206,184 @@ func _testar_animacoes() -> void:
 	var menor: float = alfas.min()
 	conferir(maior - menor > 0.25, "o destaque do xeque pisca")
 	conferir(menor > 0.2 and maior <= Tabuleiro.COR_DESTAQUE["xeque"].a + 1e-5, "o xeque pisca sem sumir")
+
+
+## Liga o sinal `comando` de uma parte da interface a uma lista de [nome, campos].
+func _gravar(parte: Object) -> Array:
+	var recebidos := []
+	parte.comando.connect(func(nome, campos): recebidos.append([nome, campos]))
+	return recebidos
+
+
+func _partida_de_exemplo() -> Dictionary:
+	var historico := []
+	for i in 14:
+		historico.append("%d. e4 e5" % (i + 1))
+	return {
+		"cor_jogador": "brancas", "ia": "IA nível 2 (Casual)", "iniciante": true,
+		"situacao": "IA pensando", "pensando": true, "fim": null,
+		"relogios": {"jogador": 600.0, "ia": 590.0, "texto": "Você 10:00    IA 9:50"},
+		"abertura": "Jogo Aberto", "historico": historico,
+		"texto_selecao": ["O peão em e2 pode ir para:", "e3, e4"],
+		"promocao": false, "opcoes_promocao": ["dama", "torre", "bispo", "cavalo"], "aviso": null,
+	}
+
+
+func _testar_interface() -> void:
+	conferir(Tema.valor_para_enviar(2.0) is int and Tema.valor_para_enviar(2.0) == 2, "2.0 vai como 2")
+	conferir(Tema.valor_para_enviar(1.5) == 1.5 and Tema.valor_para_enviar("10+5") == "10+5", "o resto vai igual")
+	conferir(LinhaOpcoes.mesmo_valor(1, 1.0), "nível 1 e 1.0 são o mesmo")
+	conferir(LinhaOpcoes.mesmo_valor(null, null) and not LinhaOpcoes.mesmo_valor(null, false), "null só com null")
+	conferir(not LinhaOpcoes.mesmo_valor("1", 1), "texto não é número")
+	var px := CameraOrbital.deslocamento_lateral(100.0, 10.0, 40.0, 800.0)
+	conferir(absf(px - 100.0 * 2.0 * 10.0 * tan(deg_to_rad(20.0)) / 800.0) < 1e-6, "deslocamento da câmera")
+	conferir(CameraOrbital.deslocamento_lateral(0.0, 10.0, 40.0, 800.0) == 0.0, "sem painel, sem deslocamento")
+
+	# Painel
+	var painel := Painel.new()
+	var comandos := _gravar(painel)
+	var p := _partida_de_exemplo()
+	painel.mostrar(p)
+	conferir(painel.info.text.begins_with("Você: brancas · modo iniciante"), "quem joga: " + painel.info.text)
+	conferir(painel.situacao.text.begins_with("IA pensando."), "situação com os pontinhos")
+	conferir(painel.relogios.visible and painel.relogios.text == "Você 10:00    IA 9:50", "relógio")
+	conferir(painel.historico.text.begins_with("...\n3. e4 e5"), "só os 12 últimos lances")
+	conferir(painel.abertura.text == "Jogo Aberto", "abertura")
+	conferir(painel.selecao.text == "O peão em e2 pode ir para:\ne3, e4", "o que cada destino faz")
+	conferir(Painel.texto_da_situacao("IA pensando", true, 0.0) == "IA pensando.", "um ponto")
+	conferir(Painel.texto_da_situacao("IA pensando", true, 0.5) == "IA pensando..", "dois pontos")
+	conferir(Painel.texto_da_situacao("Sua vez", false, 0.5) == "Sua vez", "sem pontos na sua vez")
+	painel.botoes["Dica"].pressed.emit()
+	painel.botoes["Desfazer"].pressed.emit()
+	painel.botoes["Encerrar"].pressed.emit()
+	conferir(comandos.map(func(c): return c[0]) == ["dica", "desfazer", "encerrar"], "botões viram comandos")
+	var virou := [false]
+	painel.virar.connect(func(): virou[0] = true)
+	painel.botoes["Virar"].pressed.emit()
+	conferir(virou[0], "Virar fica na Godot")
+	p["fim"] = {"descricao": "Xeque-mate"}
+	p["relogios"] = null
+	painel.mostrar(p)
+	conferir(painel.botoes["Dica"].disabled and painel.botoes["Encerrar"].disabled, "no fim, só Virar e Som")
+	conferir(not painel.botoes["Virar"].disabled and not painel.botoes["Som"].disabled, "Virar e Som ficam")
+	conferir(not painel.relogios.visible, "sem relógio, a linha some")
+	painel.mostrar_som(false)
+	conferir(painel.botoes["Som"].text == "Som: mudo", "botão do som")
+	painel.free()
+
+	# Balão
+	var balao := Balao.new()
+	var mensagens := []
+	for i in 5:
+		mensagens.append({"texto": "fala %d" % i, "tipo": "tutor"})
+	mensagens.append({"texto": "Nf3", "tipo": "ia"})
+	balao.mostrar(mensagens)
+	conferir(balao.visible and balao.textos() == PackedStringArray(["fala 3", "fala 4", "IA: Nf3"]), "as 3 últimas falas: %s" % [balao.textos()])
+	var cor_ia: Color = (balao.linhas.get_child(2) as Label).get_theme_color("font_color")
+	conferir(cor_ia == Tema.COR_MENSAGEM["ia"], "cada tipo com a sua cor")
+	balao.mostrar([])
+	conferir(not balao.visible, "sem falas, o balão some")
+	balao.free()
+
+	# Promoção e aviso
+	var dialogos := Dialogos.new()
+	comandos = _gravar(dialogos)
+	p = _partida_de_exemplo()
+	dialogos.mostrar(p)
+	conferir(not dialogos.promocao.visible and not dialogos.aviso.visible, "sem diálogo")
+	p["promocao"] = true
+	dialogos.mostrar(p)
+	conferir(dialogos.promocao.visible, "a promoção aparece")
+	var botao_dama := dialogos.promocao.find_child("dama", true, false) as Button
+	conferir(botao_dama != null and botao_dama.text == "Dama", "botão da dama")
+	botao_dama.pressed.emit()
+	(dialogos.promocao.find_child("Cancelar", true, false) as Button).pressed.emit()
+	p["promocao"] = false
+	p["aviso"] = "Cuidado: a dama fica sem defesa."
+	dialogos.mostrar(p)
+	conferir(dialogos.aviso.visible and dialogos.texto_aviso.text.begins_with("Cuidado"), "o aviso aparece")
+	(dialogos.aviso.find_child("Jogar", true, false) as Button).pressed.emit()
+	(dialogos.aviso.find_child("Outro", true, false) as Button).pressed.emit()
+	conferir(comandos == [
+		["promover", {"peca": "dama"}], ["cancelar_promocao", {}],
+		["responder_aviso", {"jogar": true}], ["responder_aviso", {"jogar": false}],
+	], "comandos dos diálogos: %s" % [comandos])
+	p["fim"] = {"descricao": "Afogamento"}
+	dialogos.mostrar(p)
+	conferir(not dialogos.aviso.visible, "no fim, sem diálogo")
+	dialogos.free()
+
+	# Tela inicial
+	var inicial := {
+		"escolhas": {"cor": "brancas", "nivel": 2.0, "iniciante": false, "perfil": "ana", "relogio": null},
+		"perfis": [
+			{"chave": "principal", "nome": "Principal"}, {"chave": "bia", "nome": "Bia"},
+			{"chave": "caio", "nome": "Caio"}, {"chave": "duda", "nome": "Duda"},
+			{"chave": "ana", "nome": "Ana"},
+		],
+		"niveis": [{"valor": 1.0, "nome": "1 Iniciante"}, {"valor": 2.0, "nome": "2 Casual"}, {"valor": null, "nome": "IA que aprende"}],
+		"relogios": [{"valor": null, "nome": "Sem"}, {"valor": "10+5", "nome": "10+5"}],
+		"erro": null,
+	}
+	var nomes := TelaInicial.perfis_mostrados(inicial["perfis"], "ana").map(func(o): return o[0])
+	conferir(nomes == ["Principal", "Ana", "Bia", "Caio"], "perfis: o principal, o escolhido e os primeiros: %s" % [nomes])
+	var tela := TelaInicial.new()
+	comandos = _gravar(tela)
+	tela.mostrar(inicial)
+	conferir(tela.nivel.escolhido_agora() == "2 Casual", "nível escolhido")
+	conferir(tela.relogio.escolhido_agora() == "Sem", "relógio escolhido (null)")
+	conferir(tela.iniciante.escolhido_agora() == "Desligado", "modo iniciante escolhido")
+	conferir(tela.perfil.escolhido_agora() == "Ana", "perfil escolhido")
+	conferir(not tela.erro.visible, "sem erro")
+	(tela.nivel.fila.get_child(0) as Button).pressed.emit()
+	(tela.relogio.fila.get_child(1) as Button).pressed.emit()
+	(tela.cor.fila.get_child(1) as Button).pressed.emit()
+	tela.campo_perfil.text = "  "
+	tela._criar_perfil()
+	tela.campo_perfil.text = "Zeca"
+	tela._criar_perfil()
+	tela.jogar.pressed.emit()
+	conferir(comandos == [
+		["escolher", {"nivel": 1}], ["escolher", {"relogio": "10+5"}], ["escolher", {"cor": "pretas"}],
+		["criar_perfil", {"nome": "Zeca"}], ["jogar", {}],
+	], "comandos da tela inicial: %s" % [comandos])
+	conferir(comandos[0][1]["nivel"] is int, "o nível vai como inteiro")
+	inicial["erro"] = "Nome inválido."
+	tela.mostrar(inicial)
+	conferir(tela.erro.visible and tela.erro.text == "Nome inválido.", "o erro do perfil aparece")
+	tela.free()
+
+	# Tela de fim
+	var fim := TelaFim.new()
+	comandos = _gravar(fim)
+	fim.mostrar({
+		"descricao": "Xeque-mate: você venceu.", "analise": "2 erros da IA.", "pode_pedir_resumo": true,
+		"preparando_resumo": false, "resumo": null, "pode_abrir_lichess": true,
+	})
+	conferir(fim.titulo.text == "Xeque-mate: você venceu." and fim.analise.text == "2 erros da IA.", "fim e análise")
+	conferir(not fim.botao_resumo.disabled and fim.botao_lichess.visible, "botões do fim")
+	fim.mostrar({"descricao": "x", "preparando_resumo": true, "pode_abrir_lichess": false})
+	conferir(fim.resumo.text == "Preparando o resumo..." and fim.botao_resumo.disabled, "preparando o resumo")
+	conferir(not fim.botao_lichess.visible, "sem lances, sem Lichess")
+	var linhas := []
+	for i in 20:
+		linhas.append("linha %d" % i)
+	fim.mostrar({"descricao": "x", "resumo": linhas})
+	conferir(fim.resumo.text.split("\n").size() == TelaFim.LINHAS_RESUMO, "resumo cortado em 14 linhas")
+	fim.botao_resumo.pressed.emit()
+	fim.botao_lichess.pressed.emit()
+	fim.nova.pressed.emit()
+	fim.sair.pressed.emit()
+	conferir(comandos.map(func(c): return c[0]) == ["resumo", "lichess", "nova_partida", "sair"], "comandos do fim")
+	conferir(fim.botao_lichess.text == "Aberto no navegador", "Lichess aberto")
+	fim.limpar()
+	conferir(fim.botao_lichess.text == "Abrir no Lichess", "Lichess volta numa partida nova")
+	fim.free()
+
+	# Sons: os seis .wav de assets/sons, gerados pelo Python.
+	var sons := Sons.new()
+	conferir(sons.carregados().size() == Sons.NOMES.size(), "sons carregados: %s" % [sons.carregados()])
+	conferir(not sons.alternar() and not sons.ligado, "o som desliga")
+	sons.tocar(["lance"])  # mudo: não faz nada
+	conferir(sons.alternar(), "e liga de novo")
+	sons.free()

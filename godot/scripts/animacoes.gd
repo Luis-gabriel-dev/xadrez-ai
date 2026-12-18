@@ -10,6 +10,8 @@ extends Node
 
 ## A fila esvaziou e as peças estão paradas.
 signal terminou
+## Um lance pousou (ou foi direto para a FEN): hora dos sons que vieram com ele.
+signal pousou(sons: Array)
 
 const DURACAO := 0.3
 const DURACAO_CAVALO := 0.4
@@ -27,9 +29,10 @@ var _tween: Tween
 var _saindo: Array[Node3D] = []
 
 
-## Põe um estado novo do tabuleiro na fila. `lance` é o `ultimo_lance` do estado (ou null).
-func receber(fen: String, lance: Variant) -> void:
-	_fila.append({"fen": fen, "lance": lance})
+## Põe um estado novo do tabuleiro na fila. `lance` é o `ultimo_lance` do estado (ou null);
+## `sons` tocam quando ele pousar.
+func receber(fen: String, lance: Variant, sons: Array = []) -> void:
+	_fila.append({"fen": fen, "lance": lance, "sons": sons})
 	if not _tocando:
 		_proximo()
 
@@ -105,6 +108,7 @@ func _proximo() -> void:
 			_animar(item)
 			return
 		pecas.sincronizar(item["fen"])
+		pousou.emit(item["sons"])
 	if _tocando:
 		_tocando = false
 		terminou.emit()
@@ -139,6 +143,7 @@ func _terminar_lance(item: Dictionary) -> void:
 	_tween = null
 	_limpar_saindo()
 	pecas.sincronizar(item["fen"])
+	pousou.emit(item["sons"])
 	var lance: Dictionary = item["lance"]
 	if lance.get("promocao"):
 		# A peça nova cresce no lugar do peão.

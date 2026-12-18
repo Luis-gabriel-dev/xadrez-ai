@@ -14,11 +14,15 @@ const PASSO_ZOOM := 1.1
 ## Alvos: 0° olha do lado das brancas, 180° do lado das pretas.
 var azimute := 0.0
 var elevacao := 55.0
-var distancia := 12.5
+var distancia := 14.0
+## Quantos pixels o centro do tabuleiro anda para a esquerda, para não ficar embaixo do
+## painel (metade da largura dele). Muda suave, como o resto.
+var deslocamento_px := 0.0
 
 var _azimute := azimute
 var _elevacao := elevacao
 var _distancia := distancia
+var _deslocamento_px := deslocamento_px
 
 @onready var camera: Camera3D = $Camera3D
 
@@ -57,9 +61,18 @@ func _process(delta: float) -> void:
 	_azimute = lerpf(_azimute, azimute, k)
 	_elevacao = lerpf(_elevacao, elevacao, k)
 	_distancia = lerpf(_distancia, distancia, k)
+	_deslocamento_px = lerpf(_deslocamento_px, deslocamento_px, k)
 	_aplicar()
 
 
 func _aplicar() -> void:
 	rotation_degrees = Vector3(-_elevacao, _azimute, 0.0)
 	camera.position = Vector3(0.0, 0.0, _distancia)
+	var altura := camera.get_viewport().get_visible_rect().size.y if camera.is_inside_tree() else 800.0
+	camera.h_offset = deslocamento_lateral(_deslocamento_px, _distancia, camera.fov, altura)
+
+
+## O h_offset da câmera que leva o centro do tabuleiro `px` pixels para a esquerda: na
+## distância `distancia`, um pixel cobre 2·d·tan(fov/2)/altura unidades do mundo.
+static func deslocamento_lateral(px: float, distancia: float, fov_graus: float, altura: float) -> float:
+	return px * 2.0 * distancia * tan(deg_to_rad(fov_graus) / 2.0) / maxf(altura, 1.0)

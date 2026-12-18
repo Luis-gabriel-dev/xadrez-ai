@@ -30,6 +30,7 @@ var maior_cavalo := 0.0
 var menor_saindo := 0.0
 var dama_cresceu := false
 var acabou := false
+var pousados := []
 
 
 func _initialize() -> void:
@@ -39,11 +40,12 @@ func _initialize() -> void:
 	animacoes.pecas = pecas
 	root.add_child(animacoes)
 	animacoes.terminou.connect(func(): acabou = true)
+	animacoes.pousou.connect(func(sons): pousados.append_array(sons))
 	animacoes.sincronizar_ja(INICIO)
 	torre = pecas.no_em("h1")
 	peao_e5 = pecas.no_em("e5")
-	for lance in LANCES:
-		animacoes.receber(lance[1], lance[0])
+	for i in LANCES.size():
+		animacoes.receber(LANCES[i][1], LANCES[i][0], ["som%d" % i])
 	conferir(animacoes.ocupada(), "a fila começa a tocar")
 	inicio_ms = Time.get_ticks_msec()
 
@@ -117,6 +119,7 @@ func _conferir_fim() -> void:
 	conferir(maior_peao > 0.1, "o peão anda em arco")
 	conferir(menor_saindo < -0.5, "a peça capturada afunda")
 	conferir(dama_cresceu, "a dama da promoção cresce no lugar")
+	conferir(pousados == ["som0", "som1", "som2", "som3", "som4", "som5"], "cada som toca quando o seu lance pousa: %s" % [pousados])
 	var saindo := 0
 	for filho in pecas.get_children():
 		if filho.name.begins_with("Saindo_") and not filho.is_queued_for_deletion():
