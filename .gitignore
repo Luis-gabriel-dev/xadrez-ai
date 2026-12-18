@@ -39,3 +39,6 @@ docs
 # Godot (Fase 5b): cache do editor e o plugin godot-ai (baixado de hi-godot/godot-ai)
 godot/.godot/
 godot/addons/godot_ai/
+
+# Imagens de referência do visual (de outros artistas; só para consulta, não vão para o jogo)
+assets/images-reference/
