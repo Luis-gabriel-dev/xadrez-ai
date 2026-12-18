@@ -1,0 +1,57 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/principal.gd" id="1_principal"]
+[ext_resource type="Script" path="res://scripts/conexao.gd" id="2_conexao"]
+[ext_resource type="Script" path="res://scripts/tabuleiro.gd" id="3_tabuleiro"]
+[ext_resource type="Script" path="res://scripts/pecas.gd" id="4_pecas"]
+[ext_resource type="Script" path="res://scripts/camera_orbital.gd" id="5_camera"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_ceu"]
+
+[sub_resource type="Sky" id="Sky_ceu"]
+sky_material = SubResource("ProceduralSkyMaterial_ceu")
+
+[sub_resource type="Environment" id="Environment_ambiente"]
+background_mode = 2
+sky = SubResource("Sky_ceu")
+ambient_light_source = 3
+tonemap_mode = 2
+
+[node name="Principal" type="Node3D"]
+script = ExtResource("1_principal")
+
+[node name="Ambiente" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_ambiente")
+
+[node name="Sol" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.409576, 0.286788, 0, 0.573576, 0.819152, -0.5, -0.709406, 0.496732, 0, 8, 0)
+shadow_enabled = true
+
+[node name="Tabuleiro" type="Node3D" parent="."]
+script = ExtResource("3_tabuleiro")
+
+[node name="Pecas" type="Node3D" parent="."]
+script = ExtResource("4_pecas")
+
+[node name="Camera" type="Node3D" parent="."]
+script = ExtResource("5_camera")
+
+[node name="Camera3D" type="Camera3D" parent="Camera"]
+current = true
+fov = 40.0
+
+[node name="Conexao" type="Node" parent="."]
+script = ExtResource("2_conexao")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Situacao" type="Label" parent="HUD"]
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 900.0
+offset_bottom = 48.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 22
+text = "Conectando..."

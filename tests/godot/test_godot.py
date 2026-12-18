@@ -1,0 +1,78 @@
+"""A tela Godot (pasta godot/): os testes em GDScript e a cena principal jogando com o servidor.
+
+Rodam a Godot sem janela (--headless). Precisam do executável em tools/godot, que fica fora
+do git; sem ele, são pulados."""
+
+import asyncio
+import subprocess
+
+import pytest
+
+from xadrez3d.config import RAIZ_PROJETO
+from xadrez3d.servidor.rede import servir
+
+from ..servidor.test_rede import criar_servidor
+
+GODOT = RAIZ_PROJETO / "tools" / "godot" / "Godot_v4.8-stable_win64_console.exe"
+PROJETO = RAIZ_PROJETO / "godot"
+
+pytestmark = [
+    pytest.mark.godot,
+    pytest.mark.skipif(not GODOT.exists(), reason=f"Godot não encontrada em {GODOT}"),
+]
+
+
+def comando_godot(*argumentos: str) -> list[str]:
+    return [str(GODOT), "--headless", "--path", str(PROJETO), *argumentos]
+
+
+def rodar(*argumentos: str, tempo_s: float = 120) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        comando_godot(*argumentos),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=tempo_s,
+    )
+
+
+@pytest.fixture(scope="module")
+def importado():
+    """Importa o projeto uma vez: registra as classes (class_name) no cache .godot/."""
+    r = rodar("--import", tempo_s=300)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_testes_em_gdscript(importado):
+    r = rodar("--script", "res://testes/testes_unidade.gd")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "0 falha(s)" in r.stdout
+    assert "SCRIPT ERROR" not in r.stdout + r.stderr
+
+
+def test_cena_principal_joga_com_o_servidor(importado, tmp_path):
+    servidor = criar_servidor(tmp_path, "e7e5")
+
+    async def roteiro():
+        porta = asyncio.get_running_loop().create_future()
+        tarefa = asyncio.create_task(servir(servidor, ao_abrir=porta.set_result))
+        p = await porta
+        processo = await asyncio.create_subprocess_exec(
+            *comando_godot("--script", "res://testes/teste_conexao.gd", "--", "--porta", str(p)),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        saida, erros = await asyncio.wait_for(processo.communicate(), 90)
+        await asyncio.wait_for(tarefa, 5)  # o "sair" da Godot encerra o servidor
+        texto = saida.decode("utf-8", "replace") + erros.decode("utf-8", "replace")
+        return processo.returncode, texto
+
+    try:
+        codigo, texto = asyncio.run(roteiro())
+    finally:
+        servidor.jogo.fechar()
+    assert codigo == 0, texto
+    assert "OK: 1. e4 e5 na cena" in texto
+    assert "SCRIPT ERROR" not in texto
+    assert [m.uci() for m in servidor.jogo.controlador.partida.lances] == ["e2e4", "e7e5"]

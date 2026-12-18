@@ -1,0 +1,65 @@
+extends SceneTree
+## A cena principal de verdade, sem janela, joga 1. e4 contra um servidor Python:
+##   godot --headless --path godot --script res://testes/teste_conexao.gd -- --porta N
+## O pytest (tests/godot/) sobe o servidor com a IA roteirizada para responder 1... e5.
+## O clique em e2 passa pelo raio da câmera, como o do mouse.
+
+const LIMITE_S := 20.0
+
+var principal: Principal
+var passo := 0
+var inicio_ms := 0
+var quadros_saindo := 0
+
+
+func _initialize() -> void:
+	principal = load("res://cenas/principal.tscn").instantiate()
+	root.add_child(principal)
+	inicio_ms = Time.get_ticks_msec()
+
+
+func _process(_delta: float) -> bool:
+	if Time.get_ticks_msec() - inicio_ms > LIMITE_S * 1000.0:
+		return _falhar("tempo esgotado no passo %d" % passo)
+	var p := principal.partida()
+	match passo:
+		0:
+			if principal.estado.get("tela") == "inicial":
+				principal.conexao.enviar("jogar")
+				passo = 1
+		1:
+			if not p.is_empty():
+				var cam := principal.camera.camera
+				var ponto := cam.unproject_position(Xadrez.casa_para_pos("e2") + Vector3(0, 0.3, 0))
+				var casa := principal.casa_na_tela(ponto)
+				if casa != "e2":
+					return _falhar("o raio no peão de e2 achou '%s'" % casa)
+				principal.clicar(casa)
+				passo = 2
+		2:
+			if p.get("selecionada") == "e2" and p.get("destinos", {}).has("e4"):
+				if not principal.tabuleiro.marca_visivel("e4"):
+					return _falhar("e4 devia estar marcada")
+				principal.clicar("e4")
+				passo = 3
+		3:
+			var letras := principal.pecas.letras()
+			if letras.get("e4") == "P" and letras.get("e5") == "p":
+				if p["historico"] != ["1. e4 e5"]:
+					return _falhar("histórico: %s" % [p["historico"]])
+				print("OK: 1. e4 e5 na cena")
+				principal.conexao.enviar("sair")
+				passo = 4
+		4:
+			# Dá alguns quadros para o "sair" ir embora antes de fechar.
+			quadros_saindo += 1
+			if quadros_saindo > 10:
+				quit(0)
+				return true
+	return false
+
+
+func _falhar(texto: String) -> bool:
+	printerr("FALHOU: " + texto)
+	quit(1)
+	return true

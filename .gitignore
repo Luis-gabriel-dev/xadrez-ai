@@ -36,3 +36,6 @@ Thumbs.db
 .claude
 CLAUDE.MD
 docs
+# Godot (Fase 5b): cache do editor e o plugin godot-ai (baixado de hi-godot/godot-ai)
+godot/.godot/
+godot/addons/godot_ai/
