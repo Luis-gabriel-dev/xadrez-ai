@@ -21,6 +21,8 @@ from xadrez3d.engine import aprendizado
 from xadrez3d.engine.niveis import NOMES_NIVEIS, ParametrosForca, parametros_do_nivel
 from xadrez3d.memory.banco import EstatisticaPartida, Memoria
 from xadrez3d.tutor import Personalidade, Tutor
+from xadrez3d.tutor.busca import BuscaLicoes, ClienteEmbeddings, texto_do_erro
+from xadrez3d.tutor.fatos import FatosLance
 
 NOMES_TIPOS = {
     "mate_nao_visto": "mate não visto",
@@ -32,6 +34,8 @@ NOMES_TIPOS = {
 }
 
 CriarAvaliador = Callable[[], Avaliador]
+MINIMO_BUSCA = 0.4
+"""Na busca à mão, abaixo disto (cosseno) a lição não tem a ver com o texto buscado."""
 
 
 def tutor_da_config(config: Config, modelo: str | None = None) -> Tutor:
@@ -68,10 +72,13 @@ class Sessao:
         memoria: Memoria,
         criar_avaliador: CriarAvaliador | None = None,
         tutor: Tutor | None = None,
+        embeddings: ClienteEmbeddings | None = None,
     ) -> None:
-        """`tutor=None`: sem LLM (o resumo sai só com os textos montados a partir dos fatos)."""
+        """`tutor=None`: sem LLM (o resumo sai só com os textos montados a partir dos fatos).
+        `embeddings=None`: a busca nas lições fica só por palavras."""
         self.config = config
         self.memoria = memoria
+        self.busca = BuscaLicoes(memoria, embeddings)
         self._criar_avaliador = criar_avaliador or self._stockfish
         self.tutor = tutor or Tutor(None)
         self.ultima_partida_id: int | None = None
@@ -190,9 +197,12 @@ class Sessao:
             if motivo:
                 linhas.append(f"Progresso da IA: {motivo}")
 
-        for licao in self.tutor.escrever_licoes(self.memoria, self.config.tutor.erros_por_licao):
+        novas = self.tutor.escrever_licoes(self.memoria, self.config.tutor.erros_por_licao)
+        for licao in novas:
             tipo = NOMES_TIPOS.get(licao.tipo, licao.tipo)
             linhas.append(f'Nova lição da IA ({tipo}): "{licao.texto}"')
+        if novas:
+            self.busca.indexar()  # já deixa as lições novas prontas para a busca
         return linhas
 
     def interromper(self) -> None:
@@ -225,7 +235,20 @@ class Sessao:
                 f"A partida {info.partida_id} foi analisada antes de o resumo existir "
                 "e não tem os detalhes dos lances."
             ]
-        linhas = self.tutor.resumo(info, lances, n=self.config.tutor.momentos_resumo)
+        # Só as lições de antes da partida: "a IA já sabia disso e errou mesmo assim".
+        anteriores = [x for x in self.memoria.licoes() if x.criada_em < info.data]
+        limiar = self.config.tutor.similaridade_licao
+
+        def lembrar(fatos: FatosLance):
+            achado = self.busca.mais_parecida(texto_do_erro(fatos), limiar, anteriores)
+            return achado.licao if achado else None
+
+        linhas = self.tutor.resumo(
+            info,
+            lances,
+            n=self.config.tutor.momentos_resumo,
+            lembrar=lembrar if anteriores else None,
+        )
         cliente = self.tutor.cliente
         if cliente is not None and getattr(cliente, "fora_do_ar", False):
             linhas.append("")
@@ -237,6 +260,29 @@ class Sessao:
             linhas.append("")
             linhas.append(
                 f"(Tutor usando o modelo reserva {cliente.modelo}: {cliente.pulados[-1]}.)"
+            )
+        return linhas
+
+    # ------------------------------------------------------------------ lições
+
+    def linhas_busca_licoes(self, texto: str, n: int = 3) -> list[str]:
+        """As lições da IA mais parecidas com `texto` (`xadrez --licoes TEXTO`)."""
+        if not self.memoria.licoes():
+            return ["A IA ainda não escreveu nenhuma lição."]
+        resultado = self.busca.buscar(texto, n, minimo=MINIMO_BUSCA)
+        if resultado.por_significado:
+            linhas = [f'Lições mais parecidas com "{texto}":']
+        else:
+            linhas = [
+                f"Busca só por palavras ({resultado.motivo}).",
+                f'Lições com palavras de "{texto}":',
+            ]
+        if not resultado.achados:
+            return [*linhas, "  Nenhuma lição parecida."]
+        for a in resultado.achados:
+            tipo = NOMES_TIPOS.get(a.licao.tipo, a.licao.tipo)
+            linhas.append(
+                f'  {a.similaridade:.0%}  {a.licao.criada_em[:10]} ({tipo}): "{a.licao.texto}"'
             )
         return linhas
 

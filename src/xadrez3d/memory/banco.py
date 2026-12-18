@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
+from array import array
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -105,6 +107,15 @@ _MIGRACOES = [
         lance TEXT NOT NULL          -- o melhor lance (Stockfish ou motor) por trás da dica
     );
     CREATE INDEX idx_dicas_partida ON dicas_usadas(partida_id);
+    """,
+    # 4: vetores de texto das lições (busca pelo significado), um por modelo de embeddings.
+    """
+    CREATE TABLE vetores_licoes (
+        licao_id INTEGER NOT NULL REFERENCES licoes(id),
+        modelo TEXT NOT NULL,
+        vetor BLOB NOT NULL,         -- float32 little-endian
+        PRIMARY KEY (licao_id, modelo)
+    );
     """,
 ]
 
@@ -451,6 +462,30 @@ class Memoria:
             Licao(r["id"], r["tipo"], r["texto"], json.loads(r["exemplos"]), r["criada_em"])
             for r in linhas
         ]
+
+    def guardar_vetor_licao(self, licao_id: int, modelo: str, vetor: list[float]) -> None:
+        dados = array("f", vetor)
+        if sys.byteorder == "big":
+            dados.byteswap()
+        with self._con:
+            self._con.execute(
+                "INSERT OR REPLACE INTO vetores_licoes (licao_id, modelo, vetor) VALUES (?, ?, ?)",
+                (licao_id, modelo, dados.tobytes()),
+            )
+
+    def vetores_licoes(self, modelo: str) -> dict[int, list[float]]:
+        """{id da lição: vetor} feitos com `modelo`."""
+        linhas = self._con.execute(
+            "SELECT licao_id, vetor FROM vetores_licoes WHERE modelo = ?", (modelo,)
+        ).fetchall()
+        vetores = {}
+        for r in linhas:
+            dados = array("f")
+            dados.frombytes(r["vetor"])
+            if sys.byteorder == "big":
+                dados.byteswap()
+            vetores[r["licao_id"]] = dados.tolist()
+        return vetores
 
     # ------------------------------------------------------------------ lances da partida
 

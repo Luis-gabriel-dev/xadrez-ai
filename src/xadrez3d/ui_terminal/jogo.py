@@ -15,7 +15,7 @@ from xadrez3d.analysis.avaliador import Avaliador
 from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
 from xadrez3d.aplicacao.exportar import exportar, linhas_partidas, url_da_partida
-from xadrez3d.aplicacao.modelos import linhas_bancada, linhas_modelos
+from xadrez3d.aplicacao.modelos import embeddings_da_config, linhas_bancada, linhas_modelos
 from xadrez3d.aplicacao.perfis import linhas_perfis
 from xadrez3d.aplicacao.progresso import linhas_progresso
 from xadrez3d.aplicacao.sessao import Forca, Sessao, tutor_da_config
@@ -484,6 +484,12 @@ def main(argv: list[str] | None = None) -> None:
         metavar="MIN+SEG",
         help="partida com relógio: minutos para cada um + segundos ganhos por lance (ex.: 10+5)",
     )
+    parser.add_argument(
+        "--licoes",
+        metavar="TEXTO",
+        help="busca as lições da IA parecidas com TEXTO (pelo significado, com o modelo de "
+        "embeddings do Ollama; sem ele, pelas palavras) e sai",
+    )
     parser.add_argument("--partidas", action="store_true", help="lista as partidas gravadas e sai")
     parser.add_argument(
         "--exportar",
@@ -552,7 +558,16 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     with Memoria(config.caminho_banco) as memoria:
-        sessao = Sessao(config, memoria, tutor=tutor_da_config(config, args.modelo))
+        sessao = Sessao(
+            config,
+            memoria,
+            tutor=tutor_da_config(config, args.modelo),
+            embeddings=embeddings_da_config(config),
+        )
+        if args.licoes is not None:
+            for linha in sessao.linhas_busca_licoes(args.licoes):
+                print(linha)
+            return
         if args.partidas:
             for linha in linhas_partidas(memoria):
                 print(linha)

@@ -8,6 +8,7 @@ personalidade não têm versão padrão: sem LLM, eles simplesmente não aparece
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import chess
@@ -204,9 +205,17 @@ class Tutor:
     # ------------------------------------------------------------------ resumo pós-partida
 
     def resumo(
-        self, info: EstatisticaPartida, lances: list[LanceDaPartida], n: int = 3
+        self,
+        info: EstatisticaPartida,
+        lances: list[LanceDaPartida],
+        n: int = 3,
+        *,
+        lembrar: Callable[[FatosLance], Licao | None] | None = None,
     ) -> list[str]:
-        """Linhas do resumo: resultado e os `n` momentos decisivos, explicados."""
+        """Linhas do resumo: resultado e os `n` momentos decisivos, explicados.
+
+        `lembrar(fatos)`: a lição antiga parecida com um erro da IA, se houver. Ela entra
+        como foi gravada (já validada quando foi escrita), sem passar pelo LLM de novo."""
         linhas = [
             f"Resumo da partida {info.partida_id} ({info.data[:10]}, IA de {info.cor_ia}, "
             f"nível {info.nivel}): {info.resultado}. {_frase_resultado(info)}"
@@ -229,6 +238,13 @@ class Tutor:
                 f"{perda_em_texto(f.perda_cp)}, {f.nome_categoria} ({f.nome_tipo})."
             )
             linhas.append(f"   {exp.texto}")
+            licao = lembrar(f) if lembrar is not None and m.da_ia else None
+            if licao is not None:
+                tipo = NOME_TIPO.get(licao.tipo, licao.tipo)
+                linhas.append(
+                    f"   A IA já tinha uma lição parecida ({tipo}, de {licao.criada_em[:10]}): "
+                    f'"{licao.texto}"'
+                )
         return linhas
 
     # ------------------------------------------------------------------ lições

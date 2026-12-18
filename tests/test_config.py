@@ -72,3 +72,17 @@ def test_sons_padrao_e_volume_limitado(tmp_path: Path):
     )
     sons = carregar_config(tmp_path).sons
     assert not sons.ligado and sons.volume == 1.0
+
+
+def test_embeddings_e_similaridade(tmp_path: Path):
+    (tmp_path / "config.toml").write_text(CONFIG_BASE, encoding="utf-8")
+    c = carregar_config(tmp_path)
+    assert c.ollama.modelos_embeddings == () and c.tutor.similaridade_licao == 0.55
+    (tmp_path / "config.local.toml").write_text(
+        '[ollama]\nembeddings = "bge-m3"\nreservas_embeddings = ["eg", "bge-m3"]\n'
+        "[tutor]\nsimilaridade_licao = 0.7\n",
+        encoding="utf-8",
+    )
+    c = carregar_config(tmp_path)
+    assert c.ollama.modelos_embeddings == ("bge-m3", "eg")
+    assert c.tutor.similaridade_licao == 0.7

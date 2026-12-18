@@ -27,6 +27,13 @@ class OllamaFalso:
             raise self.instalados
         return {"models": [{"model": m} for m in self.instalados or []]}
 
+    def embed(self, **kwargs):
+        self.chamadas.append(kwargs)
+        item = self.fila.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return {"embeddings": item}
+
     def chat(self, **kwargs):
         self.chamadas.append(kwargs)
         item = self.fila.pop(0)
@@ -196,3 +203,25 @@ def test_descarregar_pede_keep_alive_zero_e_nunca_quebra():
     assert falso.chamadas[0]["keep_alive"] == 0
     cliente.descarregar()  # o erro fica só registrado
     assert "fora" in cliente.ultimo_erro
+
+
+def test_vetores_com_prefixo_do_embeddinggemma_e_reserva():
+    cliente, falso, _ = criar(
+        ollama.ResponseError("model 'bge-m3' not found", 404),
+        [[0.1, 0.2], [0.3, 0.4]],
+        [[1.0, 0.0]],
+        modelos=["bge-m3", "embeddinggemma:latest"],
+    )
+    modelo, vetores = cliente.vetores(["um", "dois"], consulta=False)
+    assert modelo == "embeddinggemma:latest" and vetores == [[0.1, 0.2], [0.3, 0.4]]
+    assert falso.chamadas[0]["input"] == ["um", "dois"]  # o bge-m3 não usa prefixo
+    assert falso.chamadas[1]["input"][0] == "title: none | text: um"
+    cliente.vetores(["busca"], consulta=True)
+    assert falso.chamadas[2]["input"] == ["task: search result | query: busca"]
+
+
+def test_vetores_sem_ollama_ou_sem_texto():
+    cliente, _, _ = criar(ConnectionError("recusada"), modelos="bge-m3")
+    assert cliente.vetores([], consulta=True) == ("", [])
+    assert cliente.vetores(["x"], consulta=True) == ("", [])
+    assert cliente.fora_do_ar

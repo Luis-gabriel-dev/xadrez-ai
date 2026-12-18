@@ -18,6 +18,7 @@ from ursina import Entity, Ursina, application, camera, color, destroy, invoke, 
 
 from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
+from xadrez3d.aplicacao.modelos import embeddings_da_config
 from xadrez3d.aplicacao.sessao import Sessao, tutor_da_config
 from xadrez3d.config import Config, carregar_config
 from xadrez3d.core.relogio import ControleDeTempo, Relogio
@@ -281,13 +282,15 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(f"--perfil: {e}")
     config = perfis.config_do_perfil(config_base, perfil)
     tutor = tutor_da_config(config, args.modelo)
-    sessao = Sessao(config, Memoria(config.caminho_banco), tutor=tutor)
+    sessao = Sessao(
+        config, Memoria(config.caminho_banco), tutor=tutor, embeddings=embeddings_da_config(config)
+    )
     sessao.aquecer_tutor()
     tarefas = Tarefas()
 
     def abrir_perfil(p: perfis.Perfil) -> Sessao:
         c = perfis.config_do_perfil(config_base, p)
-        return Sessao(c, Memoria(c.caminho_banco), tutor=tutor)
+        return Sessao(c, Memoria(c.caminho_banco), tutor=tutor, embeddings=embeddings_da_config(c))
 
     largura, altura = (int(v) for v in args.janela.lower().split("x"))
     app = Ursina(

@@ -1,6 +1,11 @@
 from dataclasses import replace
 
-from xadrez3d.aplicacao.modelos import cliente_da_config, linhas_bancada, linhas_modelos
+from xadrez3d.aplicacao.modelos import (
+    cliente_da_config,
+    embeddings_da_config,
+    linhas_bancada,
+    linhas_modelos,
+)
 from xadrez3d.config import carregar_config
 
 from ..tutor.cliente_falso import ClienteFalso
@@ -57,3 +62,18 @@ def test_bancada_testa_cada_modelo_sem_reservas():
     pedidos.clear()
     linhas_bancada(config_com(), ["x", "x", "y"], criar_cliente=criar, avisar=avisos.append)
     assert pedidos == [("x",), ("y",)]
+
+
+def test_embeddings_na_config_e_na_lista():
+    config = config_com()
+    config = replace(
+        config,
+        ollama=replace(config.ollama, embeddings="bge-m3", reservas_embeddings=("eg", "falta")),
+    )
+    assert embeddings_da_config(config).modelos == ("bge-m3", "eg", "falta")
+    linhas = linhas_modelos(config, ListaFalsa(["bge-m3:latest", "eg", "principal", "reserva"]))
+    assert "  bge-m3:latest  <- busca nas lições" in linhas
+    assert "  eg  <- busca nas lições, reserva 1" in linhas
+    assert any("falta instalar falta, busca nas lições, reserva 2" in linha for linha in linhas)
+    sem = replace(config, ollama=replace(config.ollama, embeddings=""))
+    assert embeddings_da_config(sem) is None

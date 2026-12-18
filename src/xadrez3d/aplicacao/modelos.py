@@ -29,6 +29,13 @@ def cliente_da_config(config: Config, modelo: str | None = None) -> ClienteOllam
     return _criar(modelos, ol.timeout_s, ol.host)
 
 
+def embeddings_da_config(config: Config) -> ClienteOllama | None:
+    """Cliente dos vetores de texto (busca nas lições), ou None se a busca por significado
+    está desligada (`[ollama] embeddings = ""`). Criar não conecta: só a primeira busca."""
+    ol = config.ollama
+    return _criar(ol.modelos_embeddings, ol.timeout_s, ol.host) if ol.modelos_embeddings else None
+
+
 def linhas_modelos(config: Config, cliente: ClienteOllama | None = None) -> list[str]:
     """Os modelos instalados no Ollama, marcando o principal e as reservas."""
     cliente = cliente or cliente_da_config(config)
@@ -39,19 +46,29 @@ def linhas_modelos(config: Config, cliente: ClienteOllama | None = None) -> list
     papeis = {ol.modelo: "principal"} | {
         m: f"reserva {i}" for i, m in enumerate(ol.reservas, 1) if m != ol.modelo
     }
+    embeddings = {
+        m: "busca nas lições" if i == 0 else f"busca nas lições, reserva {i}"
+        for i, m in enumerate(ol.modelos_embeddings)
+    }
     linhas = ["Modelos instalados no Ollama:"]
     for nome in instalados:
-        papel = papeis.get(nome)
+        papel = (
+            papeis.get(nome) or embeddings.get(nome) or embeddings.get(nome.removesuffix(":latest"))
+        )
         linhas.append(f"  {nome}  <- {papel}" if papel else f"  {nome}")
     faltando = [m for m in ol.modelos if m not in instalados]
     for nome in faltando:
         linhas.append(f"  (falta instalar {nome}, {papeis[nome]}: ollama pull {nome})")
+    for nome, papel in embeddings.items():
+        if nome not in instalados and f"{nome}:latest" not in instalados:
+            linhas.append(f"  (falta instalar {nome}, {papel}: ollama pull {nome})")
     linhas += [
         "",
         "Para usar outro modelo só agora: xadrez --modelo NOME",
         'Para trocar de vez: [ollama] modelo = "NOME" no config.local.toml',
         "Para comparar: xadrez --testar-modelos NOME1 NOME2 ...",
-        "Modelos de embedding (bge, nomic-embed...) e de visão não servem para o tutor.",
+        "Modelos de embedding (bge, nomic-embed...) e de visão não servem para o tutor; os "
+        "de embedding servem à busca nas lições ([ollama] embeddings).",
     ]
     return linhas
 

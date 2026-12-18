@@ -33,6 +33,11 @@ modelo = "gemma4:12b-it-qat"
 # Tentados em ordem se o principal não estiver instalado ou não carregar (falta de memória).
 reservas = ["qwen3.5:9b", "qwen3:4b-instruct"]
 host = ""          # vazio = padrão do Ollama (http://localhost:11434)
+# Busca nas lições pelo significado (`xadrez --licoes TEXTO` e o resumo pós-partida).
+# Escolhido em 2026-12-17 comparando com lições em português: bge-m3 acertou 9 de 10
+# buscas, embeddinggemma 7 e nomic-embed-text 8. Vazio = busca só por palavras.
+embeddings = "bge-m3"
+reservas_embeddings = ["embeddinggemma"]
 temperatura = 0.3  # explicações, resumo e lições
 timeout_s = 30
 
@@ -43,6 +48,7 @@ timeout_personalidade_s = 10     # o comentário não pode segurar a partida
 max_comentarios = 3              # por partida
 erros_por_licao = 3              # erros do mesmo tipo, ainda sem lição, para escrever uma
 momentos_resumo = 3              # momentos decisivos no resumo pós-partida
+similaridade_licao = 0.55        # o resumo lembra uma lição antiga parecida a partir disto (0 a 1)
 
 [dados]
 pasta = "data"

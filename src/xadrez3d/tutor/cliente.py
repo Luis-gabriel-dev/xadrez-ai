@@ -25,6 +25,11 @@ MANTER_CARREGADO = "30m"
 """Quanto tempo o Ollama mantém o modelo na memória depois do último uso."""
 TIMEOUT_CARGA_S = 180
 """Carregar um modelo do disco pode levar dezenas de segundos."""
+PREFIXOS_EMBEDDINGS = {
+    "embeddinggemma": ("task: search result | query: ", "title: none | text: "),
+}
+"""(consulta, documento): o texto que cada família de modelo de embeddings espera na frente.
+Os outros modelos recebem o texto puro."""
 
 
 class ClienteLLM(Protocol):
@@ -147,6 +152,26 @@ class ClienteOllama:
             return None
         texto = (resposta["message"]["content"] or "").strip()
         return texto or None
+
+    def vetores(self, textos: Sequence[str], *, consulta: bool) -> tuple[str, list[list[float]]]:
+        """Vetores de texto (embeddings) de `textos`, com o nome do modelo que os fez.
+
+        `consulta`: o texto é uma busca (True) ou um documento guardado (False); alguns
+        modelos pedem prefixos diferentes. Vetores de modelos diferentes não se comparam.
+        Devolve ("", []) se não deu (o motivo fica em `ultimo_erro`)."""
+        if not textos:
+            return "", []
+
+        def chamar(modelo: str) -> tuple[str, list[list[float]]]:
+            prefixos = PREFIXOS_EMBEDDINGS.get(modelo.split(":")[0].split("/")[-1], ("", ""))
+            prefixo = prefixos[0] if consulta else prefixos[1]
+            resposta = self._cliente(TIMEOUT_CARGA_S).embed(
+                model=modelo, input=[prefixo + t for t in textos], keep_alive=MANTER_CARREGADO
+            )
+            return modelo, [list(v) for v in resposta["embeddings"]]
+
+        resultado = self._com_reservas(chamar)
+        return resultado if resultado is not None else ("", [])
 
     def aquecer(self) -> bool:
         """Carrega o modelo na memória sem gerar nada, para a primeira fala não esperar.

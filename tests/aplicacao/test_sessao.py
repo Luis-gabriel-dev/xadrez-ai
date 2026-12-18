@@ -108,14 +108,14 @@ def responder(prompt: str) -> str:
     return "A IA jogou g4 e abriu a diagonal do rei: Qh4# foi mate."
 
 
-def sessao_com_tutor(mem, cliente=None, **tutor_cfg):
+def sessao_com_tutor(mem, cliente=None, embeddings=None, **tutor_cfg):
     config = carregar_config()
     if tutor_cfg:
         from dataclasses import replace
 
         config = replace(config, tutor=ConfigTutor(**tutor_cfg))
     tutor = Tutor(cliente or ClienteFalso(padrao=responder))
-    return Sessao(config, mem, criar_avaliador=avaliador, tutor=tutor)
+    return Sessao(config, mem, criar_avaliador=avaliador, tutor=tutor, embeddings=embeddings)
 
 
 def gravar_mates_permitidos(mem):
@@ -269,3 +269,83 @@ def test_interromper_fecha_o_stockfish_da_analise_em_andamento():
         assert not t.is_alive()
         assert fechados  # fechado por interromper (o finally não fecha de novo com erro)
         s.interromper()  # sem análise rodando: não faz nada
+
+
+# ---------------------------------------------------------------------- busca nas lições
+
+from ..tutor.embeddings_falso import EmbeddingsFalso  # noqa: E402
+
+
+def licao_antiga(mem, tipo, texto):
+    licao_id = mem.registrar_licao(tipo=tipo, texto=texto, erro_ids=[])
+    with mem._con:
+        mem._con.execute(
+            "UPDATE licoes SET criada_em = '2000-01-02T10:00:00' WHERE id = ?", (licao_id,)
+        )
+    return licao_id
+
+
+def test_ao_terminar_ja_indexa_a_licao_nova():
+    with Memoria(":memory:") as mem:
+        gravar_mates_permitidos(mem)
+        s = sessao_com_tutor(mem, embeddings=EmbeddingsFalso())
+        s.ao_terminar(mate_do_louco(), s.forca(1), chess.WHITE)
+        [licao] = mem.licoes()
+        assert set(mem.vetores_licoes("falso")) == {licao.id}
+
+
+def test_resumo_lembra_a_licao_antiga_parecida_com_o_erro_da_ia():
+    with Memoria(":memory:") as mem:
+        licao_antiga(mem, "mate_nao_visto", "Eu deixo o mate passar.")
+        licao_antiga(mem, "troca_ruim", "Eu aceito uma troca ruim.")
+        emb = EmbeddingsFalso()
+        s = sessao_com_tutor(mem, embeddings=emb)
+        s.ao_terminar(mate_do_louco(), s.forca(1), chess.WHITE)
+        linhas = s.linhas_resumo()
+        lembradas = [linha for linha in linhas if "lição parecida" in linha]
+        assert lembradas == [
+            "   A IA já tinha uma lição parecida (mate não visto, de 2000-01-02): "
+            '"Eu deixo o mate passar."'
+        ]
+        # a consulta é o erro em palavras, sem a FEN
+        consultas = [textos[0] for textos, consulta in emb.chamadas if consulta]
+        assert consultas and consultas[0].startswith("mate permitido: ")
+
+
+def test_resumo_sem_licao_antiga_nao_busca():
+    with Memoria(":memory:") as mem:
+        emb = EmbeddingsFalso()
+        s = sessao_com_tutor(mem, embeddings=emb)
+        s.ao_terminar(mate_do_louco(), s.forca(1), chess.WHITE)
+        assert not any("lição parecida" in linha for linha in s.linhas_resumo())
+        assert emb.chamadas == []
+
+
+def test_resumo_nao_lembra_licao_que_nao_passa_do_limiar():
+    with Memoria(":memory:") as mem:
+        licao_antiga(mem, "troca_ruim", "Eu aceito uma troca ruim.")
+        s = sessao_com_tutor(mem, embeddings=EmbeddingsFalso())
+        s.ao_terminar(mate_do_louco(), s.forca(1), chess.WHITE)
+        assert not any("lição parecida" in linha for linha in s.linhas_resumo())
+
+
+def test_linhas_busca_licoes():
+    with Memoria(":memory:") as mem:
+        s = sessao_com_tutor(mem, embeddings=EmbeddingsFalso())
+        assert s.linhas_busca_licoes("mate") == ["A IA ainda não escreveu nenhuma lição."]
+        licao_antiga(mem, "mate_nao_visto", "Eu deixo o mate passar.")
+        licao_antiga(mem, "troca_ruim", "Eu aceito uma troca ruim.")
+        linhas = s.linhas_busca_licoes("não vi o mate")
+        assert linhas[0] == 'Lições mais parecidas com "não vi o mate":'
+        assert linhas[1].startswith("  100%  2000-01-02 (mate não visto):")
+        assert len(linhas) == 2  # a da troca fica abaixo do mínimo
+        assert s.linhas_busca_licoes("pizza")[-1] == "  Nenhuma lição parecida."
+
+
+def test_linhas_busca_licoes_por_palavras_sem_o_modelo():
+    with Memoria(":memory:") as mem:
+        licao_antiga(mem, "troca_ruim", "Eu aceito uma troca ruim.")
+        s = sessao_com_tutor(mem, embeddings=EmbeddingsFalso(modelo=""))
+        linhas = s.linhas_busca_licoes("troca ruim")
+        assert linhas[0] == "Busca só por palavras (Ollama fora do ar)."
+        assert linhas[2].startswith("  100%  2000-01-02 (troca ruim):")

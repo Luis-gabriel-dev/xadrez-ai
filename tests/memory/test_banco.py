@@ -31,9 +31,9 @@ def erro(lance="d1d5", perda=500, categoria="erro_grave", tipo="peca_pendurada",
 
 
 def test_migracao_cria_tabelas_e_versao(mem):
-    assert mem.versao == 3
+    assert mem.versao == 4
     mem.migrar()  # rodar de novo não faz nada
-    assert mem.versao == 3
+    assert mem.versao == 4
 
 
 def test_banco_em_arquivo_persiste(tmp_path):
@@ -139,7 +139,7 @@ def test_migra_banco_da_versao_1_sem_perder_dados(tmp_path):
     con.commit()
     con.close()
     with Memoria(caminho) as mem:
-        assert mem.versao == 3
+        assert mem.versao == 4
         [e] = mem.erros_na_posicao("k1")
         assert e.lance == M("d1d5") and e.resposta is None
         assert mem.lances_da_partida(1) == []
@@ -216,3 +216,14 @@ def test_dicas_usadas(mem):
     assert mem.dicas_por_nivel(pid) == {1: 1, 2: 1}
     assert mem.dicas_por_nivel() == {1: 1, 2: 1, 3: 1}
     assert d3 > d2 > d1
+
+
+def test_vetores_das_licoes_por_modelo(mem):
+    a = mem.registrar_licao(tipo="posicional", texto="Eu jogo devagar.", erro_ids=[])
+    b = mem.registrar_licao(tipo="troca_ruim", texto="Eu troco mal.", erro_ids=[])
+    mem.guardar_vetor_licao(a, "bge-m3", [0.5, -1.25, 2.0])
+    mem.guardar_vetor_licao(b, "outro", [1.0])
+    assert mem.vetores_licoes("bge-m3") == {a: [0.5, -1.25, 2.0]}
+    mem.guardar_vetor_licao(a, "bge-m3", [1.0, 0.0, 0.0])  # refazer troca o antigo
+    assert mem.vetores_licoes("bge-m3") == {a: [1.0, 0.0, 0.0]}
+    assert mem.vetores_licoes("nenhum") == {}

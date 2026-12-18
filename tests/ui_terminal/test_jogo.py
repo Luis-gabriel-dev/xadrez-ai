@@ -670,3 +670,25 @@ def test_main_relogio_invalido():
 
     with pytest.raises(SystemExit):
         modulo_jogo.main(["--relogio", "dez"])
+
+
+def test_main_licoes(tmp_path, monkeypatch, capsys):
+    from dataclasses import replace
+
+    from xadrez3d import config as modulo_config
+    from xadrez3d.memory.banco import Memoria
+    from xadrez3d.tutor import Tutor
+    from xadrez3d.ui_terminal import jogo as modulo_jogo
+
+    from ..tutor.embeddings_falso import EmbeddingsFalso
+
+    config = replace(modulo_config.carregar_config(), pasta_dados=tmp_path)
+    with Memoria(config.caminho_banco) as mem:
+        mem.registrar_licao(tipo="peca_pendurada", texto="Eu deixo o bispo solto.", erro_ids=[])
+    monkeypatch.setattr(modulo_jogo, "carregar_config", lambda: config)
+    monkeypatch.setattr(modulo_jogo, "tutor_da_config", lambda c, m=None: Tutor(None))
+    monkeypatch.setattr(modulo_jogo, "embeddings_da_config", lambda c: EmbeddingsFalso())
+    modulo_jogo.main(["--licoes", "perdi o bispo"])
+    saida = capsys.readouterr().out.splitlines()
+    assert saida[0] == 'Lições mais parecidas com "perdi o bispo":'
+    assert '(peça pendurada): "Eu deixo o bispo solto."' in saida[1]

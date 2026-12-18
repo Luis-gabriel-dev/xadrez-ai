@@ -29,11 +29,21 @@ class ConfigOllama:
     """None = endereço padrão do Ollama."""
     reservas: tuple[str, ...] = ()
     """Modelos tentados em ordem quando o principal não está instalado ou não carrega."""
+    embeddings: str = ""
+    """Modelo de vetores de texto da busca nas lições ("" = sem busca por significado)."""
+    reservas_embeddings: tuple[str, ...] = ()
 
     @property
     def modelos(self) -> tuple[str, ...]:
         """O principal e as reservas, sem repetir, na ordem de tentativa."""
         return tuple(dict.fromkeys((self.modelo, *self.reservas)))
+
+    @property
+    def modelos_embeddings(self) -> tuple[str, ...]:
+        """O modelo de embeddings e as reservas, sem repetir; vazio se não há busca."""
+        if not self.embeddings:
+            return ()
+        return tuple(dict.fromkeys((self.embeddings, *self.reservas_embeddings)))
 
 
 @dataclass(frozen=True)
@@ -44,6 +54,8 @@ class ConfigTutor:
     max_comentarios: int = 3
     erros_por_licao: int = 3
     momentos_resumo: int = 3
+    similaridade_licao: float = 0.55
+    """Similaridade mínima (cosseno, 0 a 1) para o resumo lembrar uma lição antiga."""
 
 
 @dataclass(frozen=True)
@@ -153,6 +165,8 @@ def carregar_config(raiz: Path | None = None) -> Config:
             timeout_s=float(ol["timeout_s"]),
             host=str(ol.get("host") or "") or None,
             reservas=tuple(str(m) for m in ol.get("reservas", [])),
+            embeddings=str(ol.get("embeddings", "")),
+            reservas_embeddings=tuple(str(m) for m in ol.get("reservas_embeddings", [])),
         ),
         pasta_dados=_resolver(raiz, dados["dados"]["pasta"]),
         analise=ConfigAnalise(**{k: int(v) for k, v in an.items()}),
@@ -170,6 +184,7 @@ def carregar_config(raiz: Path | None = None) -> Config:
             max_comentarios=int(tu.get("max_comentarios", 3)),
             erros_por_licao=int(tu.get("erros_por_licao", 3)),
             momentos_resumo=int(tu.get("momentos_resumo", 3)),
+            similaridade_licao=float(tu.get("similaridade_licao", 0.55)),
         ),
         iniciante=ConfigIniciante(
             ligado=bool(ini.get("ligado", False)),

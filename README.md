@@ -66,6 +66,7 @@ xadrez --relogio 10+5                  # com relógio: 10 minutos + 5 s por lanc
 xadrez --ascii                         # peças em letras, se o terminal não mostrar ♔♕♖
 xadrez --estatisticas                  # erros graves da IA por partida e lições
 xadrez --progresso                     # gráfico dos erros graves, mudanças de nível e lições
+xadrez --licoes "cavalo sem defesa"    # as lições da IA mais parecidas com o texto
 xadrez --resumo                        # resumo explicado da última partida (ou --resumo N)
 xadrez --iniciante                     # modo iniciante (abaixo)
 xadrez --exemplo roque                 # começa na posição de exemplo de um termo do glossário
@@ -75,6 +76,8 @@ xadrez --partidas                      # lista as partidas gravadas
 xadrez --exportar minhas.pgn           # todas as partidas num PGN (ou só uma: --partida N)
 xadrez --lichess                       # abre a análise da última partida no Lichess (ou --lichess N)
 ```
+
+A busca nas lições compara o significado dos textos com o modelo de embeddings do Ollama (`[ollama] embeddings`, padrão `bge-m3`, com `embeddinggemma` de reserva): "perdi o cavalo" acha "Eu deixo meus cavalos sem defesa". Sem o modelo, ela compara as palavras. No resumo da partida, quando um erro da IA parece uma lição que ela já tinha antes, a lição aparece junto do erro.
 
 Lances em SAN (`e4`, `Nf3`, `O-O`, `exd5`, `e8=Q`) ou UCI (`e2e4`, `g1f3`). Comandos: `lances`, `desfazer`, `estatisticas`, `glossario [termo]`, `ajuda`, `sair`. As partidas ficam salvas em PGN em `data/partidas/`.
 
