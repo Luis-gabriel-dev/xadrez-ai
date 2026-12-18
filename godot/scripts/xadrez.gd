@@ -9,8 +9,9 @@ const COLUNAS := "abcdefgh"
 const FEN_INICIAL := "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
 ## Para o clique, cada peça é um cilindro em pé com este raio e a altura do tipo.
+## As alturas são as dos modelos em godot/modelos/ (um teste confere).
 const RAIO_PECA := 0.3
-const ALTURA_PECA := {"p": 0.62, "r": 0.66, "n": 0.8, "b": 0.9, "q": 1.0, "k": 1.12}
+const ALTURA_PECA := {"p": 0.93, "r": 1.05, "n": 1.3, "b": 1.48, "q": 1.56, "k": 1.64}
 
 
 static func casa_para_pos(casa: String) -> Vector3:

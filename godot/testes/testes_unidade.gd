@@ -92,6 +92,17 @@ func _testar_pecas() -> void:
 	pecas.sincronizar("rnbqkbnr/pppp1ppp/8/4P3/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2")
 	conferir(pecas.letras().get("e5") == "P" and pecas.letras().size() == 31, "captura em e5")
 	pecas.free()
+	# A altura do clique (Xadrez.ALTURA_PECA) acompanha o modelo de cada peça.
+	for tipo in Pecas.MALHAS:
+		var altura_modelo: float = Pecas.MALHAS[tipo].get_aabb().end.y
+		conferir(absf(altura_modelo - Xadrez.altura(tipo)) < 0.02, "altura do clique de " + tipo)
+	var cavalo_branco := Pecas.criar_peca("N")
+	var cavalo_preto := Pecas.criar_peca("n")
+	var olhar_branco: Vector3 = cavalo_branco.get_node("Corpo").basis * Vector3.FORWARD
+	var olhar_preto: Vector3 = cavalo_preto.get_node("Corpo").basis * Vector3.FORWARD
+	conferir(olhar_branco.dot(olhar_preto) < -0.9, "os cavalos se olham")
+	cavalo_branco.free()
+	cavalo_preto.free()
 
 
 func _testar_tabuleiro() -> void:

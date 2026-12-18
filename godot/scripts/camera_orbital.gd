@@ -7,7 +7,7 @@ const SUAVIDADE := 10.0
 const GRAUS_POR_PIXEL := 0.3
 const ELEVACAO_MIN := 20.0
 const ELEVACAO_MAX := 85.0
-const DISTANCIA_MIN := 7.0
+const DISTANCIA_MIN := 5.0
 const DISTANCIA_MAX := 20.0
 const PASSO_ZOOM := 1.1
 
