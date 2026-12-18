@@ -244,11 +244,32 @@ func _testar_interface() -> void:
 	var comandos := _gravar(painel)
 	var p := _partida_de_exemplo()
 	painel.mostrar(p)
-	conferir(painel.info.text.begins_with("Você: brancas · modo iniciante"), "quem joga: " + painel.info.text)
+	conferir(painel.cartao_jogador.nome.text == "Você" and painel.cartao_jogador.detalhe.text == "Brancas", "o seu cartão")
+	conferir(painel.cartao_ia.detalhe.text == "Nível 2 (Casual)", "o cartão da IA: " + painel.cartao_ia.detalhe.text)
+	conferir(painel.iniciante.visible, "etiqueta do modo iniciante")
 	conferir(painel.situacao.text.begins_with("IA pensando."), "situação com os pontinhos")
-	conferir(painel.relogios.visible and painel.relogios.text == "Você 10:00    IA 9:50", "relógio")
-	conferir(painel.historico.text.begins_with("...\n3. e4 e5"), "só os 12 últimos lances")
+	conferir(painel.cartao_jogador.relogio.text == "10:00" and painel.cartao_ia.relogio.text == "9:50", "relógios")
+	conferir(painel.cartao_ia.ativo and painel.cartao_ia.pensando and not painel.cartao_jogador.ativo, "a IA pensa: o cartão dela fica ativo")
+	conferir(painel.lances.grade.get_child_count() == 14 * 3, "todos os lances na tabela, com rolagem")
+	conferir(painel.lances.texto().ends_with("14. e4 e5") and painel.lances.destacado() == "e5", "o último lance em destaque")
 	conferir(painel.abertura.text == "Jogo Aberto", "abertura")
+	conferir(Painel.encurtar("Defesa Siciliana", 38) == "Defesa Siciliana", "abertura curta inteira")
+	conferir(Painel.encurtar("abcdefghij", 6) == "abcde…", "abertura longa cortada")
+	conferir(CartaoJogador.texto_do_relogio(605.3) == "10:05" and CartaoJogador.texto_do_relogio(65.0) == "1:05", "relógio em m:ss")
+	conferir(CartaoJogador.texto_do_relogio(9.46) == "9.4" and CartaoJogador.texto_do_relogio(-1.0) == "0.0", "décimos no fim do tempo")
+	conferir(CartaoJogador.detalhe_da_ia("IA que aprende, hoje no nível 3 (Firme)") == "Que aprende, hoje no nível 3 (Firme)", "detalhe da IA que aprende")
+	conferir(CartaoJogador.pulso(0.0) == 0.5 and absf(CartaoJogador.pulso(0.25) - 1.0) < 1e-5, "o pulso da IA pensando")
+	conferir(ListaLances.dividir("12. Nf3 Nc6") == ["12.", "Nf3", "Nc6"], "lance com as duas cores")
+	conferir(ListaLances.dividir("2. O-O") == ["2.", "O-O", ""], "só o das brancas")
+	conferir(ListaLances.dividir("3... e5") == ["3.", "…", "e5"], "começou nas pretas")
+	conferir(Tema.icone("lightbulb", 20).get_size() == Vector2(20, 20), "ícone no tamanho pedido")
+	conferir(Tema.icone("nao-existe", 16).get_size() == Vector2(16, 16), "ícone que falta não quebra")
+	conferir(Tema.fonte(300) != Tema.fonte(600) and Tema.fonte(300) == Tema.fonte(300), "a fonte em cada peso, guardada")
+	conferir(Tema.fonte(400).get_string_size("Xadrez").x > 10.0, "a Outfit carregou")
+	var fina := Tema.fonte(300).get_string_size("Encerrar partida", HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+	var grossa := Tema.fonte(900).get_string_size("Encerrar partida", HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+	conferir(grossa > fina + 10.0, "o peso muda a letra (%.0f e %.0f px)" % [fina, grossa])
+	conferir(painel.material is ShaderMaterial, "o painel é de vidro")
 	conferir(painel.selecao.text == "O peão em e2 pode ir para:\ne3, e4", "o que cada destino faz")
 	conferir(Painel.texto_da_situacao("IA pensando", true, 0.0) == "IA pensando.", "um ponto")
 	conferir(Painel.texto_da_situacao("IA pensando", true, 0.5) == "IA pensando..", "dois pontos")
@@ -266,9 +287,17 @@ func _testar_interface() -> void:
 	painel.mostrar(p)
 	conferir(painel.botoes["Dica"].disabled and painel.botoes["Encerrar"].disabled, "no fim, só Virar e Som")
 	conferir(not painel.botoes["Virar"].disabled and not painel.botoes["Som"].disabled, "Virar e Som ficam")
-	conferir(not painel.relogios.visible, "sem relógio, a linha some")
+	conferir(not painel.cartao_jogador.relogio.visible and not painel.cartao_ia.relogio.visible, "sem relógio, ele some")
+	conferir(not painel.cartao_jogador.ativo and not painel.cartao_ia.ativo, "no fim, ninguém joga")
 	painel.mostrar_som(false)
-	conferir(painel.botoes["Som"].text == "Som: mudo", "botão do som")
+	conferir(painel.botoes["Som"].legenda == "Mudo" and painel.botoes["Som"].nome_icone == "volume-x", "botão do som")
+	p["fim"] = null
+	p["pensando"] = false
+	p["iniciante"] = false
+	p["abertura"] = null
+	painel.mostrar(p)
+	conferir(painel.cartao_jogador.ativo and not painel.cartao_ia.ativo, "na sua vez, o seu cartão fica ativo")
+	conferir(not painel.etiquetas.visible, "sem abertura e sem modo iniciante, sem etiquetas")
 	painel.free()
 
 	# Balão
@@ -278,9 +307,10 @@ func _testar_interface() -> void:
 		mensagens.append({"texto": "fala %d" % i, "tipo": "tutor"})
 	mensagens.append({"texto": "Nf3", "tipo": "ia"})
 	balao.mostrar(mensagens)
-	conferir(balao.visible and balao.textos() == PackedStringArray(["fala 3", "fala 4", "IA: Nf3"]), "as 3 últimas falas: %s" % [balao.textos()])
-	var cor_ia: Color = (balao.linhas.get_child(2) as Label).get_theme_color("font_color")
-	conferir(cor_ia == Tema.COR_MENSAGEM["ia"], "cada tipo com a sua cor")
+	conferir(balao.visible and balao.textos() == PackedStringArray(["fala 3", "fala 4", "Nf3"]), "as 3 últimas falas: %s" % [balao.textos()])
+	conferir(balao.etiquetas() == PackedStringArray(["Tutor", "Tutor", "IA"]), "a etiqueta de cada fala: %s" % [balao.etiquetas()])
+	var etiqueta_ia := balao.linhas.get_child(2).find_child("Etiqueta", true, false) as Label
+	conferir(etiqueta_ia.get_theme_color("font_color") == Tema.COR_MENSAGEM["ia"], "cada tipo com a sua cor")
 	balao.mostrar([])
 	conferir(not balao.visible, "sem falas, o balão some")
 	balao.free()
@@ -295,7 +325,7 @@ func _testar_interface() -> void:
 	dialogos.mostrar(p)
 	conferir(dialogos.promocao.visible, "a promoção aparece")
 	var botao_dama := dialogos.promocao.find_child("dama", true, false) as Button
-	conferir(botao_dama != null and botao_dama.text == "Dama", "botão da dama")
+	conferir(botao_dama != null and botao_dama.legenda == "Dama" and botao_dama.nome_icone == "chess-queen", "botão da dama")
 	botao_dama.pressed.emit()
 	(dialogos.promocao.find_child("Cancelar", true, false) as Button).pressed.emit()
 	p["promocao"] = false
@@ -335,6 +365,9 @@ func _testar_interface() -> void:
 	conferir(tela.iniciante.escolhido_agora() == "Desligado", "modo iniciante escolhido")
 	conferir(tela.perfil.escolhido_agora() == "Ana", "perfil escolhido")
 	conferir(not tela.erro.visible, "sem erro")
+	var escolhido := tela.nivel.fila.get_child(1) as Button
+	conferir(Tema.tipo_do_botao(escolhido) == "escolhido" and Tema.tipo_do_botao(tela.nivel.fila.get_child(0)) == "normal", "a pílula escolhida fica violeta")
+	conferir(Tema.tipo_do_botao(tela.jogar) == "destaque", "Jogar em lima")
 	(tela.nivel.fila.get_child(0) as Button).pressed.emit()
 	(tela.relogio.fila.get_child(1) as Button).pressed.emit()
 	(tela.cor.fila.get_child(1) as Button).pressed.emit()
@@ -365,6 +398,7 @@ func _testar_interface() -> void:
 	fim.mostrar({"descricao": "x", "preparando_resumo": true, "pode_abrir_lichess": false})
 	conferir(fim.resumo.text == "Preparando o resumo..." and fim.botao_resumo.disabled, "preparando o resumo")
 	conferir(not fim.botao_lichess.visible, "sem lances, sem Lichess")
+	conferir(fim.cartao_resumo.visible and not fim.cartao_analise.visible, "sem análise, o cartão dela some")
 	var linhas := []
 	for i in 20:
 		linhas.append("linha %d" % i)

@@ -57,7 +57,7 @@ func _process(_delta: float) -> bool:
 			if parado and letras.get("e4") == "P" and letras.get("e5") == "p":
 				if p["historico"] != ["1. e4 e5"]:
 					return _falhar("histórico: %s" % [p["historico"]])
-				if not principal.painel.historico.text.contains("1. e4 e5"):
+				if not principal.painel.lances.texto().contains("1. e4 e5"):
 					return _falhar("o painel devia mostrar 1. e4 e5")
 				# O peão andou (o mesmo nó, animado) e as duas peças pousaram no centro da casa.
 				if principal.pecas.no_em("e4") != peao_e2:

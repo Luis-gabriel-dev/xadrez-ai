@@ -10,6 +10,8 @@ const LINHAS_RESUMO := 14
 var titulo: Label
 var analise: Label
 var resumo: Label
+var cartao_analise: PanelContainer
+var cartao_resumo: PanelContainer
 var botao_resumo: Button
 var botao_lichess: Button
 var nova: Button
@@ -22,48 +24,89 @@ func _init() -> void:
 	offset_right = -Painel.LARGURA - Painel.MARGEM
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var caixa := PanelContainer.new()
+	caixa.name = "Caixa"
 	caixa.set_anchors_preset(Control.PRESET_FULL_RECT)
 	caixa.offset_left = 40
 	caixa.offset_right = -28
 	caixa.offset_top = 40
 	caixa.offset_bottom = -40
+	caixa.add_theme_stylebox_override("panel", Tema.caixa(Tema.GRAFITE, Tema.BORDA, 26, 28))
+	Tema.vidro(caixa)
 	add_child(caixa)
 	var coluna := VBoxContainer.new()
-	coluna.add_theme_constant_override("separation", 12)
+	coluna.add_theme_constant_override("separation", 16)
 	caixa.add_child(coluna)
-	titulo = Tema.rotulo("", 26)
-	coluna.add_child(titulo)
+
+	var topo := HBoxContainer.new()
+	topo.add_theme_constant_override("separation", 14)
+	coluna.add_child(topo)
+	var coroa := TextureRect.new()
+	coroa.texture = Tema.icone("crown", 30)
+	coroa.modulate = Tema.LIMA
+	coroa.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	coroa.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	topo.add_child(coroa)
+	titulo = Tema.rotulo("", 30, Tema.TEXTO, 300)
+	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	topo.add_child(titulo)
+
 	var rolagem := ScrollContainer.new()
 	rolagem.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rolagem.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	coluna.add_child(rolagem)
 	var textos := VBoxContainer.new()
 	textos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	textos.add_theme_constant_override("separation", 16)
+	textos.add_theme_constant_override("separation", 12)
 	rolagem.add_child(textos)
 	analise = Tema.rotulo("", 15)
-	resumo = Tema.rotulo("", 15, Tema.COR_MENSAGEM["tutor"])
-	textos.add_child(analise)
-	textos.add_child(resumo)
+	resumo = Tema.rotulo("", 15)
+	cartao_analise = _cartao("Análise do Stockfish", "sparkles", analise)
+	cartao_resumo = _cartao("Resumo explicado", "graduation-cap", resumo)
+	textos.add_child(cartao_analise)
+	textos.add_child(cartao_resumo)
 
 	var linha := HBoxContainer.new()
 	linha.alignment = BoxContainer.ALIGNMENT_CENTER
-	linha.add_theme_constant_override("separation", 12)
+	linha.add_theme_constant_override("separation", 10)
 	coluna.add_child(linha)
-	botao_resumo = Tema.botao("Ver resumo explicado")
+	botao_resumo = Tema.botao("Ver resumo explicado", "normal", "graduation-cap")
 	botao_resumo.name = "Resumo"
 	botao_resumo.pressed.connect(func(): comando.emit("resumo", {}))
-	nova = Tema.botao("Nova partida", Tema.VERDE)
-	nova.name = "NovaPartida"
-	nova.pressed.connect(func(): comando.emit("nova_partida", {}))
-	sair = Tema.botao("Sair")
-	sair.name = "Sair"
-	sair.pressed.connect(func(): comando.emit("sair", {}))
-	botao_lichess = Tema.botao("Abrir no Lichess")
+	botao_lichess = Tema.botao("Abrir no Lichess", "normal", "book-open")
 	botao_lichess.name = "Lichess"
 	botao_lichess.pressed.connect(_abrir_lichess)
-	for b in [botao_resumo, nova, sair, botao_lichess]:
+	sair = Tema.botao("Sair", "normal", "log-out")
+	sair.name = "Sair"
+	sair.pressed.connect(func(): comando.emit("sair", {}))
+	nova = Tema.botao("Nova partida", "destaque", "rotate-ccw")
+	nova.name = "NovaPartida"
+	nova.add_theme_font_override("font", Tema.fonte(600))
+	nova.pressed.connect(func(): comando.emit("nova_partida", {}))
+	for b in [botao_resumo, botao_lichess, sair, nova]:
+		b.custom_minimum_size.y = 44
 		linha.add_child(b)
+
+
+## Um cartão com um título pequeno (ícone e nome) e o texto embaixo.
+static func _cartao(nome: String, nome_icone: String, texto: Label) -> PanelContainer:
+	var cartao := PanelContainer.new()
+	cartao.add_theme_stylebox_override("panel", Tema.cartao(16))
+	var coluna := VBoxContainer.new()
+	coluna.add_theme_constant_override("separation", 8)
+	cartao.add_child(coluna)
+	var cabeca := HBoxContainer.new()
+	cabeca.add_theme_constant_override("separation", 8)
+	coluna.add_child(cabeca)
+	var icone := TextureRect.new()
+	icone.texture = Tema.icone(nome_icone, 16)
+	icone.modulate = Tema.VIOLETA
+	icone.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	cabeca.add_child(icone)
+	var rotulo := Tema.rotulo(nome, 13, Tema.TEXTO_FRACO, 500)
+	rotulo.autowrap_mode = TextServer.AUTOWRAP_OFF
+	cabeca.add_child(rotulo)
+	coluna.add_child(texto)
+	return cartao
 
 
 ## Mostra o fim da partida (o dicionário `fim` do estado).
@@ -79,6 +122,8 @@ func mostrar(fim: Dictionary) -> void:
 		resumo.text = "\n".join(PackedStringArray(linhas.slice(0, LINHAS_RESUMO)))
 	else:
 		resumo.text = ""
+	cartao_analise.visible = analise.text != ""
+	cartao_resumo.visible = resumo.text != ""
 
 
 ## Volta o botão do Lichess ao texto de antes (numa partida nova).

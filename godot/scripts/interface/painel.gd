@@ -1,24 +1,28 @@
 class_name Painel
 extends PanelContainer
-## O lado direito da partida: quem joga, a situação, o relógio, os botões, os lances e,
-## no modo iniciante, o que cada destino faz. Só mostra o estado e repassa os botões.
+## O lado direito da partida: o cartão da IA, a situação, os lances, no modo iniciante o
+## que cada destino faz, o seu cartão, os botões e o Encerrar. Só mostra o estado e repassa
+## os botões.
 
 ## Um comando para o servidor (docs/PROTOCOLO.md).
 signal comando(nome: String, campos: Dictionary)
 signal virar
 signal alternar_som
 
-const LARGURA := 290
+const LARGURA := 300
 const MARGEM := 12
-const LANCES_MOSTRADOS := 12
+## Quantas letras da abertura cabem na etiqueta (o nome inteiro fica na dica do mouse).
+const ABERTURA_MAXIMA := 38
 
-var info: Label
+var cartao_ia: CartaoJogador
+var cartao_jogador: CartaoJogador
 var situacao: Label
-var relogios: Label
-var botoes := {}  # nome -> Button
+var etiquetas: HFlowContainer
 var abertura: Label
-var historico: Label
+var iniciante: Label
+var lances: ListaLances
 var selecao: Label
+var botoes := {}  # nome -> Button
 
 var _situacao := ""
 var _pensando := false
@@ -32,26 +36,49 @@ func _init() -> void:
 	offset_right = -MARGEM
 	offset_top = MARGEM
 	offset_bottom = -MARGEM
+	Tema.vidro(self)
 	var coluna := VBoxContainer.new()
-	coluna.add_theme_constant_override("separation", 8)
+	coluna.add_theme_constant_override("separation", 10)
 	add_child(coluna)
-	info = Tema.rotulo("", 14, Tema.TEXTO_FRACO)
-	situacao = Tema.rotulo("", 20)
-	relogios = Tema.rotulo("", 15)
-	coluna.add_child(info)
-	coluna.add_child(situacao)
-	coluna.add_child(relogios)
 
-	var grade := GridContainer.new()
-	grade.columns = 2
-	coluna.add_child(grade)
-	for nome in ["Dica", "Explicar", "Desfazer", "Virar", "Encerrar", "Som"]:
-		var cor := Tema.VERMELHO if nome == "Encerrar" else Tema.BOTAO
-		var b := Tema.botao(nome, cor)
-		b.name = nome
+	cartao_ia = CartaoJogador.new("CartaoIA", "bot")
+	coluna.add_child(cartao_ia)
+	situacao = Tema.rotulo("", 24, Tema.TEXTO, 500)
+	coluna.add_child(situacao)
+	etiquetas = HFlowContainer.new()
+	etiquetas.add_theme_constant_override("h_separation", 6)
+	etiquetas.add_theme_constant_override("v_separation", 6)
+	coluna.add_child(etiquetas)
+	abertura = Tema.etiqueta("", Tema.COR_MENSAGEM["abertura"])
+	abertura.mouse_filter = Control.MOUSE_FILTER_PASS
+	iniciante = Tema.etiqueta("Modo iniciante", Tema.LIMA)
+	etiquetas.add_child(iniciante)
+	etiquetas.add_child(abertura)
+
+	coluna.add_child(Tema.rotulo("Lances", 13, Tema.TEXTO_FRACO, 500))
+	lances = ListaLances.new()
+	lances.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	coluna.add_child(lances)
+	selecao = Tema.rotulo("", 13, Tema.TEXTO_FRACO)
+	coluna.add_child(selecao)
+
+	cartao_jogador = CartaoJogador.new("CartaoJogador", "user")
+	coluna.add_child(cartao_jogador)
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 2)
+	coluna.add_child(fila)
+	for item in [
+		["Dica", "lightbulb"], ["Explicar", "message-circle"], ["Desfazer", "undo-2"],
+		["Virar", "refresh-cw"], ["Som", "volume-2"],
+	]:
+		var b := BotaoIcone.new(item[0], item[0], item[1])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grade.add_child(b)
-		botoes[nome] = b
+		fila.add_child(b)
+		botoes[item[0]] = b
+	var encerrar := Tema.botao("Encerrar partida", "perigo", "flag")
+	encerrar.name = "Encerrar"
+	coluna.add_child(encerrar)
+	botoes["Encerrar"] = encerrar
 	botoes["Dica"].pressed.connect(func(): comando.emit("dica", {}))
 	botoes["Explicar"].pressed.connect(func(): comando.emit("explicar", {}))
 	botoes["Desfazer"].pressed.connect(func(): comando.emit("desfazer", {}))
@@ -60,39 +87,49 @@ func _init() -> void:
 	botoes["Som"].pressed.connect(func(): alternar_som.emit())
 	mostrar_som(true)
 
-	coluna.add_child(Tema.rotulo("Lances", 15, Tema.TEXTO_FRACO))
-	abertura = Tema.rotulo("", 14, Tema.COR_MENSAGEM["abertura"])
-	historico = Tema.rotulo("", 15)
-	coluna.add_child(abertura)
-	coluna.add_child(historico)
-	selecao = Tema.rotulo("", 13, Tema.TEXTO_FRACO)
-	selecao.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
-	coluna.add_child(selecao)
-
 
 ## Mostra a partida (o dicionário `partida` do estado).
 func mostrar(p: Dictionary) -> void:
-	var modo := " · modo iniciante" if p.get("iniciante") else ""
-	info.text = "Você: %s%s\n%s" % [p.get("cor_jogador", ""), modo, p.get("ia", "")]
 	_situacao = p.get("situacao", "")
 	var fim = p.get("fim")
 	_pensando = bool(p.get("pensando")) and fim == null
 	situacao.text = texto_da_situacao(_situacao, _pensando, _tempo)
 	var r = p.get("relogios")
-	relogios.text = r["texto"] if r is Dictionary else ""
-	relogios.visible = relogios.text != ""
+	var tem_relogio := r is Dictionary
+	cartao_ia.mostrar(
+		"IA", CartaoJogador.detalhe_da_ia(str(p.get("ia", ""))),
+		r["ia"] if tem_relogio else null, _pensando, _pensando,
+	)
+	var cor := str(p.get("cor_jogador", ""))
+	cartao_jogador.mostrar(
+		"Você", cor.capitalize(), r["jogador"] if tem_relogio else null,
+		fim == null and not _pensando, false,
+	)
 	# Quando a partida acaba, só Virar e Som continuam.
 	for nome in ["Dica", "Explicar", "Desfazer", "Encerrar"]:
 		botoes[nome].disabled = fim != null
 	var ab = p.get("abertura")
-	abertura.text = ab if ab is String else ""
+	abertura.text = encurtar(ab if ab is String else "", ABERTURA_MAXIMA)
+	abertura.tooltip_text = ab if ab is String else ""
 	abertura.visible = abertura.text != ""
-	historico.text = texto_do_historico(p.get("historico", []))
+	iniciante.visible = bool(p.get("iniciante"))
+	etiquetas.visible = abertura.visible or iniciante.visible
+	lances.mostrar(p.get("historico", []))
 	selecao.text = "\n".join(PackedStringArray(p.get("texto_selecao", [])))
+	selecao.visible = selecao.text != ""
 
 
 func mostrar_som(ligado: bool) -> void:
-	botoes["Som"].text = "Som: ligado" if ligado else "Som: mudo"
+	var b := botoes["Som"] as BotaoIcone
+	b.legenda = "Som" if ligado else "Mudo"
+	b.nome_icone = "volume-2" if ligado else "volume-x"
+
+
+## O texto cortado em `maximo` letras, com "…" no fim quando não cabe.
+static func encurtar(texto: String, maximo: int) -> String:
+	if texto.length() <= maximo:
+		return texto
+	return texto.left(maximo - 1).strip_edges() + "…"
 
 
 ## A situação, com os pontinhos andando enquanto a IA pensa.
@@ -100,13 +137,6 @@ static func texto_da_situacao(texto: String, pensando: bool, segundos: float) ->
 	if not pensando:
 		return texto
 	return texto + ".".repeat(1 + int(segundos * 3.0) % 3)
-
-
-## Os últimos lances, com "..." quando os primeiros não cabem.
-static func texto_do_historico(linhas: Array) -> String:
-	var mostradas := linhas.slice(-LANCES_MOSTRADOS)
-	var inicio := "...\n" if linhas.size() > LANCES_MOSTRADOS else ""
-	return inicio + "\n".join(PackedStringArray(mostradas))
 
 
 func _process(delta: float) -> void:
