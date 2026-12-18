@@ -195,6 +195,44 @@ class Controlador:
             self.relogio.restante(not self.cor_jogador),
         )
 
+    def situacao(self) -> str:
+        """A linha de situação do painel. "IA pensando" vem sem os pontinhos: a tela anima."""
+        if self.encerrada:
+            return self.fim.descricao() if self.fim else "Partida encerrada."
+        if self.pensando:
+            return "IA pensando"
+        if self.verificando:
+            return "Conferindo o lance..."
+        if self.promocao is not None:
+            return "Escolha a peça da promoção"
+        if self.confirmacao is not None:
+            return "Confirme o lance"
+        return "Sua vez (xeque!)" if self.tabuleiro.is_check() else "Sua vez"
+
+    def casa_em_xeque(self) -> chess.Square | None:
+        """A casa do rei em xeque agora, para a tela destacar."""
+        t = self.tabuleiro
+        return t.king(t.turn) if t.is_check() else None
+
+    def texto_da_analise(self) -> str:
+        """O que a tela de fim mostra sobre a análise do Stockfish."""
+        if self.analisando:
+            return "Analisando a partida com o Stockfish..."
+        if self.linhas_fim:
+            return "\n".join(self.linhas_fim[:8])
+        if not self.partida.lances:
+            return "Partida sem lances: nada para analisar."
+        return "A IA não chegou a jogar: não há lances dela para analisar."
+
+    @property
+    def pode_pedir_resumo(self) -> bool:
+        return (
+            self.resumir is not None
+            and bool(self.linhas_fim)
+            and not self.analisando
+            and self.resumo is None
+        )
+
     def tipos_dos_destinos(self) -> dict[chess.Square, str]:
         t = self.tabuleiro
         return {casa: tipo_do_destino(t, lance) for casa, lance in self.destinos.items()}

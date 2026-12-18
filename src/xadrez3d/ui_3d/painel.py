@@ -149,22 +149,10 @@ class Painel(Entity):
             self.botao_som.text = self._texto_som()
 
     def _texto_situacao(self) -> str:
-        c = self.c
-        if c.encerrada:
-            return c.fim.descricao() if c.fim else "Partida encerrada."
-        if c.pensando:
-            pontos = "." * (1 + int(self._pontos * 3) % 3)
-            return f"IA pensando{pontos}"
-        if c.verificando:
-            return "Conferindo o lance..."
-        if c.promocao is not None:
-            return "Escolha a peça da promoção"
-        if c.confirmacao is not None:
-            return "Confirme o lance"
-        texto_vez = "Sua vez"
-        if c.tabuleiro.is_check():
-            texto_vez += " (xeque!)"
-        return texto_vez
+        situacao = self.c.situacao()
+        if self.c.pensando and not self.c.encerrada:
+            situacao += "." * (1 + int(self._pontos * 3) % 3)
+        return situacao
 
     def _texto_relogios(self) -> str:
         tempos = self.c.tempos()

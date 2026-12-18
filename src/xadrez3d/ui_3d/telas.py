@@ -4,34 +4,18 @@ resumo)."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 
 import chess
 from ursina import Button, Entity, InputField, camera, color, destroy
 
 from xadrez3d.aplicacao.controlador import Controlador
 from xadrez3d.aplicacao.exportar import url_lichess
+from xadrez3d.aplicacao.jogo import OPCOES_RELOGIO, Escolhas, opcoes_de_nivel
 from xadrez3d.aplicacao.perfis import PRINCIPAL, TAMANHO_MAXIMO, criar_perfil, listar_perfis
 from xadrez3d.config import Config
-from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS
 from xadrez3d.ui_3d.painel import COR_BOTAO, botao, fundo, texto, trocar_texto
 
 COR_ESCOLHIDA = color.rgb(0.75, 0.55, 0.20)
-
-
-@dataclass
-class Escolhas:
-    cor: chess.Color = chess.WHITE
-    nivel: int | None = 1
-    """None = IA que aprende."""
-    iniciante: bool = False
-    perfil: str = PRINCIPAL
-    """Chave do perfil (pasta de dados) de quem joga."""
-    relogio: str | None = None
-    """Controle de tempo ("10+5"), ou None para jogar sem relógio."""
-
-
-RELOGIOS = [("Sem", None), ("5+3", "5+3"), ("10+5", "10+5"), ("15+10", "15+10")]
 
 
 class Opcoes(Entity):
@@ -173,17 +157,16 @@ class TelaInicial(Entity):
         ).parent = self
         Opcoes(
             "Relógio (minutos + segundos por lance)",
-            RELOGIOS,
+            OPCOES_RELOGIO,
             escolhas.relogio,
             lambda v: setattr(escolhas, "relogio", v),
             y=0.08,
             x=0.0,
             largura_total=0.48,
         ).parent = self
-        niveis = [(f"{n} {NOMES_NIVEIS[n]}", n) for n in sorted(NIVEIS)]
         Opcoes(
             "Nível da IA",
-            [*niveis, ("IA que aprende", None)],
+            opcoes_de_nivel(),
             escolhas.nivel,
             lambda v: setattr(escolhas, "nivel", v),
             y=-0.04,
@@ -282,21 +265,8 @@ class TelaFim(Entity):
         if assinatura == self._assinatura:
             return
         self._assinatura = assinatura
-        if c.analisando:
-            trocar_texto(self.analise, "Analisando a partida com o Stockfish...")
-        elif c.linhas_fim:
-            trocar_texto(self.analise, "\n".join(c.linhas_fim[:8]))
-        else:
-            vazia = not c.partida.lances
-            trocar_texto(
-                self.analise,
-                "Partida sem lances: nada para analisar."
-                if vazia
-                else "A IA não chegou a jogar: não há lances dela para analisar.",
-            )
-        self.botao_resumo.enabled = (
-            c.resumir is not None and bool(c.linhas_fim) and not c.analisando and c.resumo is None
-        )
+        trocar_texto(self.analise, c.texto_da_analise())
+        self.botao_resumo.enabled = c.pode_pedir_resumo
         if c.preparando_resumo:
             trocar_texto(self.resumo, "Preparando o resumo...")
         elif c.resumo is not None:
