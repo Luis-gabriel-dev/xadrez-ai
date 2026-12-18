@@ -58,6 +58,12 @@ vec3 estrelas_pequenas(vec3 d, float escala, float chance, float b_min, float b_
 	}
 	vec3 h2 = hash33(id + vec3(31.7));
 	vec3 direcao = normalize(id + 0.5 + (h2 - 0.5) * 0.45);
+	// Projetada no céu, a estrela tem que cair na própria célula, longe da borda: só a
+	// célula do pixel é olhada, então um brilho perto da borda sairia cortado.
+	vec3 dentro = direcao * escala - id;
+	if (any(lessThan(dentro, vec3(0.2))) || any(greaterThan(dentro, vec3(0.8)))) {
+		return vec3(0.0);
+	}
 	float angulo = length(d - direcao);
 	float brilho = mix(b_min, b_max, pow(h.y, expoente));
 	float sigma = pixel * 0.75;
@@ -67,6 +73,10 @@ vec3 estrelas_pequenas(vec3 d, float escala, float chance, float b_min, float b_
 
 // As estrelas fortes: poucas, com halo, picos de difração e às vezes um brilho azul em
 // volta. Olham as células vizinhas, porque o brilho passa da própria célula.
+// Até onde o brilho de uma estrela forte vai (radianos). Precisa ser menor que uma célula
+// (1/escala), para as vizinhas olhadas bastarem.
+const float ALCANCE_FORTE = 0.13;
+
 vec3 estrelas_fortes(vec3 d, float escala, float chance, float pixel, out float reflexao) {
 	vec3 total = vec3(0.0);
 	reflexao = 0.0;
@@ -81,11 +91,19 @@ vec3 estrelas_fortes(vec3 d, float escala, float chance, float pixel, out float 
 				}
 				vec3 h2 = hash33(id + vec3(57.3));
 				vec3 direcao = normalize(id + 0.5 + (h2 - 0.5) * 0.8);
-				vec3 desvio = d - direcao;
-				float angulo = length(desvio);
-				if (angulo > 0.13) {
+				// Projetada no céu, a estrela pode cair fora da célula de onde saiu, e aí as
+				// vizinhas olhadas não a achariam de todos os lados (o halo saía cortado em
+				// cunha). Só vale a estrela que cai na própria célula.
+				if (any(notEqual(floor(direcao * escala), id))) {
 					continue;
 				}
+				vec3 desvio = d - direcao;
+				float angulo = length(desvio);
+				if (angulo > ALCANCE_FORTE) {
+					continue;
+				}
+				// Tudo some antes do limite da busca, sem borda.
+				float borda = 1.0 - smoothstep(ALCANCE_FORTE * 0.55, ALCANCE_FORTE, angulo);
 				float brilho = mix(3.0, 20.0, pow(h.y, 3.0));
 				// A maioria é azul-branca; uma em cada sete é uma gigante laranja.
 				float temperatura = h2.y < 0.15 ? 0.05 : 0.65 + 0.35 * h.z;
@@ -102,9 +120,9 @@ vec3 estrelas_fortes(vec3 d, float escala, float chance, float pixel, out float 
 				float picos = exp(-b / (pixel * 0.45)) * exp(-a / comprimento)
 					+ exp(-a / (pixel * 0.45)) * exp(-b / comprimento);
 				luz += picos * 0.25;
-				total += cor * brilho * luz;
+				total += cor * brilho * luz * borda;
 				if (h2.z < 0.35) {
-					reflexao += exp(-angulo / 0.025) * (0.5 + h.y);
+					reflexao += exp(-angulo / 0.025) * (0.5 + h.y) * borda;
 				}
 			}
 		}
@@ -158,10 +176,10 @@ void sky() {
 		// Mais estrelas onde há nebulosa (aglomerados) e menos no vazio.
 		float aglomerado = mix(0.6, 1.4, smoothstep(0.3, 0.7, ruido(d * 2.5 + vec3(3.0)) + alguma * 0.3));
 		float chance = densidade_estrelas * aglomerado;
-		vec3 e = estrelas_pequenas(d, 300.0, 0.2 * chance, 0.02, 0.4, 4.0, 0.6, pixel, 0.0);
-		e += estrelas_pequenas(d, 90.0, 0.07 * chance, 0.3, 2.5, 5.0, 0.2, pixel, 0.06);
+		vec3 e = estrelas_pequenas(d, 300.0, 0.3 * chance, 0.02, 0.4, 4.0, 0.6, pixel, 0.0);
+		e += estrelas_pequenas(d, 90.0, 0.1 * chance, 0.3, 2.5, 5.0, 0.2, pixel, 0.06);
 		float reflexao;
-		e += estrelas_fortes(d, 7.0, 0.18 * densidade_estrelas, pixel, reflexao);
+		e += estrelas_fortes(d, 7.0, 0.32 * densidade_estrelas, pixel, reflexao);
 		cor += cor_reflexao * reflexao * 0.25 * brilho_nebulosa * sombra;
 		cor += e * brilho_estrelas * (1.0 - poeira * 0.85 * alguma);
 	}

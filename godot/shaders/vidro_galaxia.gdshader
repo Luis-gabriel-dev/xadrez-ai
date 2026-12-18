@@ -72,6 +72,13 @@ vec3 estrelas_no_raio(vec3 origem, vec3 dir, float alcance, float celula, float 
 	vec3 e2 = cross(e1, dir);
 	vec3 total = vec3(0.0);
 	int maximo = forte > 0.5 ? 8 : 24;
+	// Nível de detalhe: de longe a peça tem poucos pixels e as mesmas estrelas cobririam
+	// tudo. Pelo tamanho da célula em pixels, só uma parte delas fica (as outras somem
+	// aos poucos, sem piscar); de perto, todas.
+	float celula_px = celula / (pixel * distancia);
+	float manter = forte > 0.5
+		? clamp((celula_px - 10.0) / 30.0, 0.3, 1.0)
+		: clamp((celula_px - 3.0) / 10.0, 0.06, 1.0);
 	for (int i = 0; i < 24; i++) {
 		if (i >= maximo) {
 			break;
@@ -115,7 +122,8 @@ vec3 estrelas_no_raio(vec3 origem, vec3 dir, float alcance, float celula, float 
 					luz = exp(-(r * r) / (sigma * sigma));
 				}
 				int indice = clamp(int(t_obj / passo), 0, PASSOS - 1);
-				total += cor_estrela(h.z) * brilho * gas * luz * fim * transmissao[indice];
+				float detalhe = 1.0 - smoothstep(manter - 0.05, manter, h2.y);
+				total += cor_estrela(h.z) * brilho * gas * luz * fim * transmissao[indice] * detalhe;
 			}
 		}
 		// Próxima célula.
