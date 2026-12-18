@@ -13,6 +13,9 @@ extends Node3D
 @onready var situacao: Label = $HUD/Situacao
 @onready var ambiente: WorldEnvironment = $Ambiente
 
+## Leva as peças de um lance ao outro (scripts/animacoes.gd).
+var animacoes := Animacoes.new()
+
 ## O último estado recebido, inteiro.
 var estado: Dictionary = {}
 var _versao_tabuleiro = null
@@ -23,7 +26,10 @@ func _ready() -> void:
 	conexao.estado_recebido.connect(_ao_receber)
 	conexao.erro_recebido.connect(func(m: String): push_warning("servidor: " + m))
 	conexao.caiu.connect(_ao_cair)
-	pecas.sincronizar(Xadrez.FEN_INICIAL)
+	animacoes.name = "Animacoes"
+	animacoes.pecas = pecas
+	add_child(animacoes)
+	animacoes.sincronizar_ja(Xadrez.FEN_INICIAL)
 	get_viewport().size_changed.connect(_acertar_estrelas_do_ceu)
 	_acertar_estrelas_do_ceu()
 	var porta := porta_dos_argumentos(OS.get_cmdline_user_args(), OS.get_environment("XADREZ_PORTA"))
@@ -92,8 +98,12 @@ func _ao_receber(novo: Dictionary) -> void:
 
 func _mostrar_partida(p: Dictionary) -> void:
 	if p["versao_tabuleiro"] != _versao_tabuleiro:
+		var primeira: bool = _versao_tabuleiro == null
 		_versao_tabuleiro = p["versao_tabuleiro"]
-		pecas.sincronizar(p["fen"])
+		if primeira:
+			animacoes.sincronizar_ja(p["fen"])
+		else:
+			animacoes.receber(p["fen"], p.get("ultimo_lance"))
 	tabuleiro.mostrar(p)
 	if p["cor_jogador"] != _cor_da_camera:
 		camera.olhar_de(p["cor_jogador"], _cor_da_camera == "")
@@ -108,7 +118,7 @@ func _mostrar_inicial() -> void:
 	# A tela inicial de verdade vem com o painel; por enquanto, Enter começa.
 	_versao_tabuleiro = null
 	_cor_da_camera = ""
-	pecas.sincronizar(Xadrez.FEN_INICIAL)
+	animacoes.sincronizar_ja(Xadrez.FEN_INICIAL)
 	tabuleiro.mostrar({})
 	situacao.text = "Aperte Enter para jogar"
 

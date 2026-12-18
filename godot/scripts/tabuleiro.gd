@@ -26,6 +26,7 @@ const COR_DESTINO := {
 var _destaques := {}  # casa -> MeshInstance3D (um plano sobre a casa)
 var _marcas := {}  # casa -> MeshInstance3D (disco ou anel do destino)
 var _disco: CylinderMesh
+var _xeque := ""  # a casa do rei em xeque, que pisca
 var _anel: TorusMesh
 
 
@@ -45,12 +46,26 @@ func mostrar(partida: Dictionary) -> void:
 		_destacar(ultimo["uci"].substr(2, 2), "ultimo")
 	if partida.get("selecionada"):
 		_destacar(partida["selecionada"], "selecionada")
+	_xeque = ""
 	if partida.get("xeque"):
-		_destacar(partida["xeque"], "xeque")
+		_xeque = partida["xeque"]
+		_destacar(_xeque, "xeque")
 	var destinos = partida.get("destinos")
 	if destinos:
 		for casa in destinos:
 			_marcar(casa, destinos[casa])
+
+
+## A opacidade do destaque do xeque no instante `segundos`: pulsa umas duas vezes por segundo.
+static func alfa_do_xeque(segundos: float) -> float:
+	return COR_DESTAQUE["xeque"].a * (0.45 + 0.55 * (0.5 + 0.5 * sin(segundos * TAU * 1.8)))
+
+
+func _process(_delta: float) -> void:
+	if _xeque != "":
+		var cor: Color = COR_DESTAQUE["xeque"]
+		cor.a = alfa_do_xeque(Time.get_ticks_msec() / 1000.0)
+		(_destaques[_xeque].material_override as StandardMaterial3D).albedo_color = cor
 
 
 func destaque_visivel(casa: String) -> bool:

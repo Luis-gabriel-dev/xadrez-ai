@@ -48,6 +48,7 @@ var _letras := {}  # casa -> letra do FEN
 static var _materiais := {}
 
 
+## Deixa as peças iguais à FEN, cada uma parada no centro da sua casa.
 func sincronizar(fen: String) -> void:
 	var novas := Xadrez.pecas_da_fen(fen)
 	for casa in _nos.keys():
@@ -59,10 +60,33 @@ func sincronizar(fen: String) -> void:
 		if not _nos.has(casa):
 			var no := criar_peca(novas[casa], semente_da_casa(casa))
 			no.name = "Peca_" + casa
-			no.position = Xadrez.casa_para_pos(casa)
 			add_child(no)
 			_nos[casa] = no
 			_letras[casa] = novas[casa]
+		# Uma animação interrompida pode ter deixado a peça no meio do caminho.
+		_nos[casa].position = Xadrez.casa_para_pos(casa)
+		_nos[casa].scale = Vector3.ONE
+
+
+## Passa a peça de `de` para `para` (só a conta de onde ela está; quem a leva até lá é
+## a animação). Devolve o nó.
+func mover(de: String, para: String) -> Node3D:
+	var no: Node3D = _nos[de]
+	_nos.erase(de)
+	_nos[para] = no
+	_letras[para] = _letras[de]
+	_letras.erase(de)
+	no.name = "Peca_" + para
+	return no
+
+
+## Tira a peça da conta sem apagar o nó, para a animação da captura; quem chama apaga depois.
+func retirar(casa: String) -> Node3D:
+	var no: Node3D = _nos[casa]
+	_nos.erase(casa)
+	_letras.erase(casa)
+	no.name = "Saindo_" + casa
+	return no
 
 
 ## {casa: letra} do que está desenhado agora.

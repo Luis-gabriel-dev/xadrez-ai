@@ -51,6 +51,15 @@ def test_testes_em_gdscript(importado):
     assert "SCRIPT ERROR" not in r.stdout + r.stderr
 
 
+def test_animacoes_quadro_a_quadro(importado):
+    """En passant, roque, promoção e captura na fila, um cavalo pulando e uma interrupção."""
+    r = rodar("--script", "res://testes/teste_animacoes.gd")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "OK: animações" in r.stdout
+    assert "0 falha(s)" in r.stdout
+    assert "SCRIPT ERROR" not in r.stdout + r.stderr
+
+
 def test_cena_principal_joga_com_o_servidor(importado, tmp_path):
     servidor = criar_servidor(tmp_path, "e7e5")
 

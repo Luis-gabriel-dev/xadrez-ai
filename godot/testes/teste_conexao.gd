@@ -10,6 +10,7 @@ var principal: Principal
 var passo := 0
 var inicio_ms := 0
 var quadros_saindo := 0
+var peao_e2: Node3D
 
 
 func _initialize() -> void:
@@ -34,6 +35,7 @@ func _process(_delta: float) -> bool:
 				var casa := principal.casa_na_tela(ponto)
 				if casa != "e2":
 					return _falhar("o raio no peão de e2 achou '%s'" % casa)
+				peao_e2 = principal.pecas.no_em("e2")
 				principal.clicar(casa)
 				passo = 2
 		2:
@@ -44,9 +46,16 @@ func _process(_delta: float) -> bool:
 				passo = 3
 		3:
 			var letras := principal.pecas.letras()
-			if letras.get("e4") == "P" and letras.get("e5") == "p":
+			var parado := not principal.animacoes.ocupada()
+			if parado and letras.get("e4") == "P" and letras.get("e5") == "p":
 				if p["historico"] != ["1. e4 e5"]:
 					return _falhar("histórico: %s" % [p["historico"]])
+				# O peão andou (o mesmo nó, animado) e as duas peças pousaram no centro da casa.
+				if principal.pecas.no_em("e4") != peao_e2:
+					return _falhar("o peão de e4 devia ser o mesmo nó que saiu de e2")
+				for casa in ["e4", "e5"]:
+					if principal.pecas.no_em(casa).position != Xadrez.casa_para_pos(casa):
+						return _falhar("a peça de %s não pousou no lugar" % casa)
 				print("OK: 1. e4 e5 na cena")
 				principal.conexao.enviar("sair")
 				passo = 4
