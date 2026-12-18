@@ -11,16 +11,18 @@ const MOLDURA := Color(0.02, 0.015, 0.035)
 const LETRAS := Color(0.78, 0.74, 1.0)
 const FILETE := Color(0.55, 0.42, 1.0)
 
+## As cores da interface (Tema): violeta no último lance, lima no que pede ação (a peça
+## escolhida e para onde ela vai), vermelho no xeque e na captura.
 const COR_DESTAQUE := {
-	"ultimo": Color(0.55, 0.75, 0.95, 0.40),
-	"selecionada": Color(0.98, 0.85, 0.20, 0.60),
-	"xeque": Color(0.95, 0.15, 0.10, 0.65),
+	"ultimo": Color(Tema.VIOLETA, 0.42),
+	"selecionada": Color(Tema.LIMA, 0.55),
+	"xeque": Color(Tema.VERMELHO, 0.70),
 }
 const COR_DESTINO := {
-	"normal": Color(0.20, 0.80, 0.30, 0.80),
-	"captura": Color(0.95, 0.30, 0.20, 0.85),
-	"roque": Color(0.30, 0.60, 1.00, 0.85),
-	"promocao": Color(0.80, 0.40, 1.00, 0.85),
+	"normal": Color(Tema.LIMA, 0.90),
+	"captura": Color(Tema.VERMELHO, 0.90),
+	"roque": Color(0.66, 0.62, 0.97, 0.90),  # o violeta mais claro
+	"promocao": Color(1.0, 0.78, 0.35, 0.90),
 }
 
 var _destaques := {}  # casa -> MeshInstance3D (um plano sobre a casa)

@@ -115,3 +115,33 @@ def test_xadrez_godot_abre_a_tela_e_fecha_tudo(importado, tmp_path):
         servidor.jogo.fechar()
     assert codigo == 0
     assert servidor.versao > 0  # mandou o estado para a tela
+
+
+def test_captura_joga_pelos_cliques_e_fecha(importado, tmp_path, capfd):
+    """O --captura do `xadrez-godot` com a cena de verdade: Jogar, 1. e4 (a IA responde
+    e5) e Nf3 pelo raio da câmera, esperando a IA entre os cliques, e a Godot fecha
+    sozinha. Sem janela não há imagem: a captura avisa e sai com código 1."""
+    servidor = criar_servidor(tmp_path, "e7e5", "b8c6")
+    godot = ConfigGodot(executavel=GODOT, projeto=PROJETO)
+    cena = [f"--captura={(tmp_path / 'tela.png').as_posix()}", "--cliques=jogar,e2,e4,g1,f3"]
+    try:
+        codigo = asyncio.run(
+            asyncio.wait_for(
+                rodar_xadrez_godot(
+                    servidor,
+                    lambda p: comando_da_godot(
+                        godot, p, ConfigSons(ligado=False), ["--headless"], cena
+                    ),
+                ),
+                120,
+            )
+        )
+        historico = servidor.jogo.controlador.historico
+    finally:
+        servidor.jogo.fechar()
+    saida = capfd.readouterr()
+    texto = saida.out + saida.err
+    assert historico == ["1. e4 e5", "2. Nf3 Nc6"], texto
+    assert "o raio acertou" not in texto  # cada clique caiu na casa pedida
+    assert "a tela não tem imagem" in texto and codigo == 1
+    assert "SCRIPT ERROR" not in texto

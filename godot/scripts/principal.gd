@@ -5,6 +5,7 @@ extends Node3D
 ##
 ## Abre com a porta do servidor depois de "--":
 ##   godot --path godot -- --porta 50123
+## Com --captura=arquivo.png (e --cliques=e2,e4,...), salva a tela e fecha (captura.gd).
 
 @onready var conexao: Conexao = $Conexao
 @onready var tabuleiro: Tabuleiro = $Tabuleiro
@@ -47,6 +48,9 @@ func _ready() -> void:
 	_montar_interface()
 	get_viewport().size_changed.connect(_acertar_estrelas_do_ceu)
 	_acertar_estrelas_do_ceu()
+	var captura := Captura.opcoes_dos_argumentos(OS.get_cmdline_user_args())
+	if not captura.is_empty():
+		add_child(Captura.new(self, captura["arquivo"], captura["acoes"]))
 	var porta := porta_dos_argumentos(OS.get_cmdline_user_args(), OS.get_environment("XADREZ_PORTA"))
 	if porta > 0:
 		aviso_conexao.text = "Conectando..."
@@ -92,8 +96,10 @@ static func angulo_do_pixel(fov_graus: float, altura: int) -> float:
 
 func _acertar_estrelas_do_ceu() -> void:
 	var ceu := ambiente.environment.sky.sky_material as ShaderMaterial
-	var altura := get_viewport().get_visible_rect().size.y
-	ceu.set_shader_parameter("tamanho_pixel", angulo_do_pixel(camera.camera.fov, int(altura)))
+	# A altura de verdade da janela: com a interface esticada (canvas_items), a área
+	# visível é medida em pixels da interface, não da tela.
+	var altura := get_window().size.y
+	ceu.set_shader_parameter("tamanho_pixel", angulo_do_pixel(camera.camera.fov, altura))
 
 
 ## O estado da partida, ou {} na tela inicial.
@@ -175,8 +181,9 @@ func _mostrar_inicial(inicial: Dictionary) -> void:
 	animacoes.sincronizar_ja(Xadrez.FEN_INICIAL)
 	tabuleiro.mostrar({})
 	camera.deslocamento_px = 0.0
-	for parte in [painel, balao, dialogos, tela_fim]:
+	for parte in [painel, dialogos, tela_fim]:
 		parte.visible = false
+	balao.limpar()
 	tela_fim.limpar()
 	tela_inicial.visible = true
 	tela_inicial.mostrar(inicial)

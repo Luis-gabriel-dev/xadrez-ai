@@ -101,6 +101,16 @@ def _fim(c: Controlador) -> dict[str, Any] | None:
     }
 
 
+def _mensagens(c: Controlador) -> list[dict[str, Any]]:
+    """As últimas falas, cada uma com `n`, a posição dela na partida (0 é a primeira): a
+    tela sabe assim qual fala é nova, mesmo quando o texto se repete."""
+    inicio = max(len(c.mensagens) - MENSAGENS, 0)
+    return [
+        {"n": inicio + i, "texto": m.texto, "tipo": m.tipo}
+        for i, m in enumerate(c.mensagens[inicio:])
+    ]
+
+
 def estado_partida(c: Controlador) -> dict[str, Any]:
     t = c.tabuleiro
     return {
@@ -121,7 +131,7 @@ def estado_partida(c: Controlador) -> dict[str, Any]:
         "historico": c.historico,
         "abertura": c.abertura,
         "relogios": _relogios(c),
-        "mensagens": [{"texto": m.texto, "tipo": m.tipo} for m in c.mensagens[-MENSAGENS:]],
+        "mensagens": _mensagens(c),
         "promocao": c.promocao is not None,
         "opcoes_promocao": list(NOME_PECA.values()),
         "aviso": c.confirmacao[1] if c.confirmacao else None,

@@ -9,6 +9,7 @@ from dataclasses import replace
 import chess
 import pytest
 
+from xadrez3d.aplicacao.controlador import Mensagem
 from xadrez3d.aplicacao.jogo import Escolhas, Jogo
 from xadrez3d.aplicacao.sessao import Sessao
 from xadrez3d.aplicacao.tarefas import Tarefas
@@ -230,3 +231,18 @@ def test_comeca_direto_na_partida_e_sair(criar):
     assert s.tela == "partida" and s.jogo.controlador.cor_jogador == chess.BLACK
     s.comando({"comando": "sair"})
     assert s.saindo
+
+
+def test_mensagens_numeradas_pela_posicao_na_partida(criar):
+    """O `n` de cada fala não muda quando chegam outras, nem quando o texto se repete:
+    é por ele que a tela sabe qual fala é nova (e some com ela depois de um tempo)."""
+    s = criar()
+    enviar(s, "jogar")
+    c = s.jogo.controlador
+    c.mensagens.clear()
+    for _ in range(25):
+        c.mensagens.append(Mensagem("A dica é do modo iniciante.", "info"))
+    mensagens = ler(s)["partida"]["mensagens"]
+    assert len(mensagens) == 20
+    assert [m["n"] for m in mensagens] == list(range(5, 25))
+    assert mensagens[-1] == {"n": 24, "texto": "A dica é do modo iniciante.", "tipo": "info"}

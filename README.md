@@ -63,7 +63,10 @@ A nova tela 3D, com o tema espacial, roda na Godot 4.8; o jogo, a IA e o tutor c
 
 ```bash
 xadrez-godot                           # abre a Godot com a tela inicial
-xadrez-godot --nivel 2 --cor pretas    # as mesmas opções do xadrez-3d (menos --exemplo e --janela)
+xadrez-godot --nivel 2 --cor pretas    # as mesmas opções do xadrez-3d (menos --exemplo)
+xadrez-godot --janela 1600x1000        # a interface acompanha o tamanho da janela
+xadrez-godot --nivel 2 --cor brancas --captura tela.png --cliques e2,e4,dica
+                                       # joga os cliques, salva a imagem e fecha
 ```
 
 Na primeira vez ele prepara o projeto Godot (leva um minuto). Fechar a janela fecha tudo. O volume e o som desligado vêm de `[sons]`, como no `xadrez-3d`.

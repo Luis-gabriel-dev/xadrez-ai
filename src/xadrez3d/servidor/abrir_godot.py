@@ -56,15 +56,55 @@ def comando_de_importar(godot: ConfigGodot) -> list[str]:
 
 
 def comando_da_godot(
-    godot: ConfigGodot, porta: int, sons: ConfigSons, extras: Sequence[str] = ()
+    godot: ConfigGodot,
+    porta: int,
+    sons: ConfigSons,
+    extras: Sequence[str] = (),
+    cena: Sequence[str] = (),
 ) -> list[str]:
     """A linha que abre a tela. `extras` são opções da própria Godot (os testes usam
-    `--headless` e `--quit-after`); depois do `--` vem o que a cena lê (principal.gd)."""
+    `--headless` e `--quit-after`; a janela, `--resolution`); depois do `--` vem o que a
+    cena lê (principal.gd), com `cena` no fim (a captura)."""
     comando = [str(godot.executavel), "--path", str(godot.projeto), *extras, "--"]
     comando += ["--porta", str(porta), f"--volume={sons.volume:g}"]
     if not sons.ligado:
         comando.append("--sem-som")
-    return comando
+    return comando + list(cena)
+
+
+def _ler_janela(texto: str) -> str:
+    partes = texto.lower().split("x")
+    if len(partes) != 2 or not all(p.isdigit() and int(p) >= 200 for p in partes):
+        raise argparse.ArgumentTypeError("use LARGURAxALTURA, ex.: 1280x800")
+    return f"{int(partes[0])}x{int(partes[1])}"
+
+
+def opcoes_da_tela(args: argparse.Namespace) -> tuple[list[str], list[str]]:
+    """As opções da Godot (tamanho da janela) e as da cena (captura e cliques)."""
+    extras = ["--resolution", args.janela] if args.janela else []
+    cena: list[str] = []
+    if args.captura:
+        cena.append(f"--captura={Path(args.captura).resolve().as_posix()}")
+        if args.cliques:
+            cena.append(f"--cliques={args.cliques}")
+    return extras, cena
+
+
+def argumentos_da_tela(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--janela", type=_ler_janela, help="tamanho da janela (ex.: 1600x1000)")
+    parser.add_argument(
+        "--captura",
+        metavar="ARQUIVO.png",
+        help="salva uma imagem da tela depois de abrir e fecha (para conferir sem olhar)",
+    )
+    parser.add_argument(
+        "--cliques",
+        default="",
+        metavar="e2,e4,...",
+        help="com --captura: casas clicadas antes da imagem; aceita também dica, explicar, "
+        "desfazer, virar, som, encerrar, dama/torre/bispo/cavalo (promoção), sim, nao "
+        "(aviso), resumo, nova, jogar e perfil=NOME (na tela inicial)",
+    )
 
 
 async def rodar(
@@ -113,8 +153,12 @@ def main(argv: list[str] | None = None) -> None:
         description="Xadrez 3D na tela Godot (o jogo e a IA rodam em Python)."
     )
     argumentos_do_jogo(parser)
+    argumentos_da_tela(parser)
     saida_em_utf8()
     args = parser.parse_args(argv)
+    if args.cliques and not args.captura:
+        parser.error("--cliques só vale com --captura")
+    extras, cena = opcoes_da_tela(args)
     config = carregar_config()
     godot = config.godot
     problema = problema_com_a_godot(godot)
@@ -126,7 +170,12 @@ def main(argv: list[str] | None = None) -> None:
         subprocess.run(comando_de_importar(godot), capture_output=True, timeout=IMPORTAR_S)
     jogo, servidor = montar_servidor(args, parser)
     try:
-        asyncio.run(rodar(servidor, lambda porta: comando_da_godot(godot, porta, config.sons)))
+        asyncio.run(
+            rodar(
+                servidor,
+                lambda porta: comando_da_godot(godot, porta, config.sons, extras, cena),
+            )
+        )
     except KeyboardInterrupt:
         pass
     finally:

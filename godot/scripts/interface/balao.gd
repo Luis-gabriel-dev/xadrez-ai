@@ -2,14 +2,29 @@ class_name Balao
 extends PanelContainer
 ## As últimas falas da IA, do tutor e os avisos, embaixo à esquerda, num cartão de vidro.
 ## A mais nova fica embaixo; cada fala tem o ícone e a etiqueta do tipo, na cor dele
-## (Tema.TIPO_MENSAGEM e Tema.COR_MENSAGEM).
+## (Tema.TIPO_MENSAGEM e Tema.COR_MENSAGEM). Cada fala fica o tempo de ser lida
+## (`duracao`) e some devagar, para o balão não ficar na frente das peças.
 
 const MAXIMO := 3
 const LARGURA := 600
 const MARGEM := 12
 const RAIO_ICONE := 15.0
+## Quanto tempo uma fala fica: o de ler o texto (letras por segundo), entre o mínimo e o máximo.
+const DURACAO_MINIMA := 7.0
+const DURACAO_MAXIMA := 25.0
+const LETRAS_POR_SEGUNDO := 15.0
+## Os últimos segundos de uma fala, em que ela vai sumindo.
+const SUMIR_S := 0.8
 
 var linhas: VBoxContainer
+## Os segundos desde que o balão existe; a hora em que cada fala chegou é contada nele.
+var agora := 0.0
+var _mensagens: Array = []
+## chave da fala -> quando chegou. A chave é o `n` com o texto (a abertura que fica mais
+## precisa troca o texto: conta como fala nova).
+var _chegada := {}
+## As chaves das falas desenhadas agora, na ordem.
+var _mostradas: Array[String] = []
 
 
 func _init() -> void:
@@ -30,16 +45,86 @@ func _init() -> void:
 	visible = false
 
 
-## Mostra as últimas `MAXIMO` mensagens (`[{texto, tipo}]` do estado).
+## Quantos segundos uma fala com esse texto fica no balão.
+static func duracao(texto: String) -> float:
+	return clampf(3.0 + texto.length() / LETRAS_POR_SEGUNDO, DURACAO_MINIMA, DURACAO_MAXIMA)
+
+
+## A opacidade de uma fala que está há `idade` segundos no balão: some nos últimos `SUMIR_S`.
+static func opacidade(idade: float, duracao_s: float) -> float:
+	return clampf((duracao_s - idade) / SUMIR_S, 0.0, 1.0)
+
+
+static func chave(m: Dictionary) -> String:
+	return "%s|%s" % [str(m.get("n", "")), str(m.get("texto", ""))]
+
+
+## Recebe as falas do estado (`[{n, texto, tipo}]`). As que ainda não tinham chegado
+## começam a contar o tempo agora.
 func mostrar(mensagens: Array) -> void:
+	_mensagens = mensagens
+	var vistas := {}
+	for m in mensagens:
+		var k := chave(m)
+		vistas[k] = _chegada.get(k, agora)
+	_chegada = vistas  # esquece as que saíram do estado
+	_atualizar()
+
+
+## Esquece tudo (nova partida: as falas recomeçam do `n` 0).
+func limpar() -> void:
+	_mensagens = []
+	_chegada = {}
+	_atualizar()
+
+
+## Faz o tempo andar (o `_process` chama com o delta; os testes, à mão).
+func passar(segundos: float) -> void:
+	agora += segundos
+	_atualizar()
+
+
+func _process(delta: float) -> void:
+	if not _mostradas.is_empty():
+		passar(delta)
+	else:
+		agora += delta
+
+
+## As falas que ainda estão no tempo delas, as `MAXIMO` mais novas.
+func falas_no_tempo() -> Array:
+	var saida := []
+	for m in _mensagens:
+		if agora - _chegada[chave(m)] < duracao(str(m.get("texto", ""))):
+			saida.append(m)
+	return saida.slice(-MAXIMO)
+
+
+func _atualizar() -> void:
+	var falas := falas_no_tempo()
+	var chaves: Array[String] = []
+	for m in falas:
+		chaves.append(chave(m))
+	if chaves != _mostradas:
+		_mostradas = chaves
+		for filho in linhas.get_children():
+			linhas.remove_child(filho)
+			filho.queue_free()
+		for m in falas:
+			linhas.add_child(_linha(str(m.get("tipo", "info")), str(m.get("texto", ""))))
+		# Encolhe até a base; a caixa cresce para cima até caber o texto.
+		offset_top = offset_bottom
+	for i in falas.size():
+		var m: Dictionary = falas[i]
+		var alfa := opacidade(agora - _chegada[chave(m)], duracao(str(m.get("texto", ""))))
+		(linhas.get_child(i) as Control).modulate.a = alfa
+	# Com uma fala só sumindo, o cartão some junto com ela.
+	var maior := 0.0
 	for filho in linhas.get_children():
-		linhas.remove_child(filho)
-		filho.queue_free()
-	for m in mensagens.slice(-MAXIMO):
-		linhas.add_child(_linha(str(m.get("tipo", "info")), str(m.get("texto", ""))))
-	visible = linhas.get_child_count() > 0
-	# Encolhe até a base; a caixa cresce para cima até caber o texto.
-	offset_top = offset_bottom
+		maior = maxf(maior, (filho as Control).modulate.a)
+	self_modulate.a = maior
+	visible = not _mostradas.is_empty()
+
 
 
 ## Uma fala: o ícone redondo do tipo, a etiqueta e o texto.

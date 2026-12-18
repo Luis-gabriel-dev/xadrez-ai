@@ -1,6 +1,7 @@
 """O `xadrez-godot` (servidor/abrir_godot.py): a mensagem sem a Godot, o comando que abre
 a tela e o ciclo inteiro com uma "Godot" falsa em Python, que fala o protocolo."""
 
+import argparse
 import asyncio
 import sys
 import time
@@ -11,8 +12,10 @@ import pytest
 from xadrez3d.config import ConfigGodot, ConfigSons
 from xadrez3d.servidor import abrir_godot
 from xadrez3d.servidor.abrir_godot import (
+    argumentos_da_tela,
     comando_da_godot,
     comando_de_importar,
+    opcoes_da_tela,
     precisa_importar,
     problema_com_a_godot,
     rodar,
@@ -97,6 +100,38 @@ def test_comando_da_godot():
     assert comando.index("--headless") < comando.index("--") < comando.index("--sem-som")
     assert "--volume=1" in comando
     assert comando_de_importar(godot)[-1] == "--import"
+
+
+def _args_da_tela(*argv: str):
+    parser = argparse.ArgumentParser()
+    argumentos_da_tela(parser)
+    return parser.parse_args(argv)
+
+
+def test_captura_cliques_e_janela_vao_para_a_godot(tmp_path):
+    godot = ConfigGodot(executavel=Path("C:/g/godot.exe"), projeto=Path("C:/x/godot"))
+    args = _args_da_tela(
+        "--captura", str(tmp_path / "tela.png"), "--cliques", "e2,e4,dica", "--janela", "1600X1000"
+    )
+    extras, cena = opcoes_da_tela(args)
+    assert extras == ["--resolution", "1600x1000"]
+    # O caminho vai inteiro: a Godot não roda na pasta de quem chamou.
+    assert cena == [f"--captura={(tmp_path / 'tela.png').as_posix()}", "--cliques=e2,e4,dica"]
+    comando = comando_da_godot(godot, 7, ConfigSons(ligado=True, volume=1.0), extras, cena)
+    assert comando.index("--resolution") < comando.index("--") < comando.index(cena[0])
+    assert opcoes_da_tela(_args_da_tela()) == ([], [])
+
+
+@pytest.mark.parametrize("janela", ["1600", "axb", "100x100", "1280x800x2"])
+def test_janela_invalida(janela):
+    with pytest.raises(SystemExit):
+        _args_da_tela("--janela", janela)
+
+
+def test_cliques_sem_captura_e_erro(capsys):
+    with pytest.raises(SystemExit):
+        abrir_godot.main(["--cliques", "e2,e4"])
+    assert "--cliques só vale com --captura" in capsys.readouterr().err
 
 
 def test_precisa_importar_numa_copia_nova(tmp_path):

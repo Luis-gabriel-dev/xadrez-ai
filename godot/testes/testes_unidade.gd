@@ -304,8 +304,8 @@ func _testar_interface() -> void:
 	var balao := Balao.new()
 	var mensagens := []
 	for i in 5:
-		mensagens.append({"texto": "fala %d" % i, "tipo": "tutor"})
-	mensagens.append({"texto": "Nf3", "tipo": "ia"})
+		mensagens.append({"n": i, "texto": "fala %d" % i, "tipo": "tutor"})
+	mensagens.append({"n": 5, "texto": "Nf3", "tipo": "ia"})
 	balao.mostrar(mensagens)
 	conferir(balao.visible and balao.textos() == PackedStringArray(["fala 3", "fala 4", "Nf3"]), "as 3 últimas falas: %s" % [balao.textos()])
 	conferir(balao.etiquetas() == PackedStringArray(["Tutor", "Tutor", "IA"]), "a etiqueta de cada fala: %s" % [balao.etiquetas()])
@@ -313,7 +313,63 @@ func _testar_interface() -> void:
 	conferir(etiqueta_ia.get_theme_color("font_color") == Tema.COR_MENSAGEM["ia"], "cada tipo com a sua cor")
 	balao.mostrar([])
 	conferir(not balao.visible, "sem falas, o balão some")
+
+	# O tempo de cada fala: o de ler, entre 7 e 25 s; some devagar no fim.
+	conferir(Balao.duracao("Nf3") == Balao.DURACAO_MINIMA, "fala curta fica o mínimo")
+	conferir(Balao.duracao("x".repeat(1000)) == Balao.DURACAO_MAXIMA, "fala enorme fica o máximo")
+	conferir(is_equal_approx(Balao.duracao("x".repeat(150)), 13.0), "150 letras: 3 + 10 s")
+	conferir(Balao.opacidade(0.0, 7.0) == 1.0 and is_equal_approx(Balao.opacidade(6.6, 7.0), 0.5) and Balao.opacidade(8.0, 7.0) == 0.0, "some nos últimos 0,8 s")
+	var longa := "y".repeat(300)  # 23 s
+	balao.mostrar([{"n": 0, "texto": "Vamos lá.", "tipo": "info"}, {"n": 1, "texto": longa, "tipo": "tutor"}])
+	balao.passar(6.0)
+	conferir(balao.textos().size() == 2, "as duas falas no começo")
+	# O estado chega de novo (o relógio muda 10 vezes por segundo): a hora de chegada fica.
+	balao.mostrar([{"n": 0, "texto": "Vamos lá.", "tipo": "info"}, {"n": 1, "texto": longa, "tipo": "tutor"}])
+	balao.passar(1.5)
+	conferir(balao.textos() == PackedStringArray([longa]), "a curta saiu depois de 7 s; a longa fica: %s" % [balao.textos()])
+	conferir(balao.linhas.get_child(0).modulate.a == 1.0 and balao.self_modulate.a == 1.0, "a longa inteira")
+	balao.passar(15.0)
+	conferir(balao.visible and balao.linhas.get_child(0).modulate.a < 1.0 and balao.self_modulate.a < 1.0, "perto dos 23 s a longa e o cartão vão sumindo")
+	balao.passar(1.0)
+	conferir(not balao.visible, "passado o tempo de todas, o balão some")
+	# A mesma fala de novo (a mesma dica pedida duas vezes) tem outro `n`: aparece de novo.
+	balao.mostrar([{"n": 0, "texto": "Vamos lá.", "tipo": "info"}, {"n": 1, "texto": longa, "tipo": "tutor"}, {"n": 2, "texto": "Vamos lá.", "tipo": "info"}])
+	conferir(balao.textos() == PackedStringArray(["Vamos lá."]), "a fala repetida volta: %s" % [balao.textos()])
+	# A abertura que fica mais precisa troca o texto no mesmo `n`: conta como nova.
+	balao.passar(30.0)
+	balao.mostrar([{"n": 2, "texto": "Abertura: Jogo Aberto.", "tipo": "abertura"}])
+	conferir(balao.textos() == PackedStringArray(["Abertura: Jogo Aberto."]), "a abertura nova aparece")
+	balao.limpar()
+	conferir(not balao.visible and balao.textos().is_empty(), "limpar esvazia")
+	balao.mostrar([{"n": 0, "texto": "Vamos lá.", "tipo": "info"}])
+	conferir(balao.textos() == PackedStringArray(["Vamos lá."]), "depois de limpar (nova partida), a fala 0 aparece de novo")
 	balao.free()
+
+	# Captura por linha de comando
+	conferir(Captura.opcoes_dos_argumentos(PackedStringArray(["--porta", "5"])).is_empty(), "sem --captura, sem captura")
+	var cap := Captura.opcoes_dos_argumentos(PackedStringArray(["--porta", "5", "--captura=C:/x/a.png", "--cliques=e2, e4,,dica"]))
+	conferir(cap["arquivo"] == "C:/x/a.png" and cap["acoes"] == ["e2", "e4", "dica"], "arquivo e ações: %s" % [cap])
+	cap = Captura.opcoes_dos_argumentos(PackedStringArray(["--captura", "b.png"]))
+	conferir(cap["arquivo"] == "b.png" and cap["acoes"].is_empty(), "--captura com espaço e sem cliques")
+	conferir(Captura.e_casa("e2") and Captura.e_casa("h8") and not Captura.e_casa("i2") and not Captura.e_casa("e9") and not Captura.e_casa("dica"), "o que é casa")
+	var em_jogo := {"tela": "partida", "partida": {"pensando": false, "vez_do_jogador": true, "bloqueado": false, "promocao": false, "aviso": null, "fim": null}}
+	conferir(Captura.ocupado({}), "sem estado, espera")
+	conferir(not Captura.ocupado({"tela": "inicial", "partida": null}), "a tela inicial não espera")
+	conferir(not Captura.ocupado(em_jogo), "na sua vez, livre")
+	em_jogo["partida"]["pensando"] = true
+	conferir(Captura.ocupado(em_jogo), "a IA pensando, espera")
+	em_jogo["partida"].merge({"pensando": false, "vez_do_jogador": false}, true)
+	conferir(Captura.ocupado(em_jogo), "a vez da IA, espera")
+	em_jogo["partida"].merge({"vez_do_jogador": true, "bloqueado": true}, true)
+	conferir(Captura.ocupado(em_jogo), "conferindo o lance (modo iniciante), espera")
+	em_jogo["partida"]["aviso"] = "Tem certeza?"
+	conferir(not Captura.ocupado(em_jogo), "com o aviso na tela, livre para responder")
+	em_jogo["partida"].merge({"aviso": null, "promocao": true}, true)
+	conferir(not Captura.ocupado(em_jogo), "com a promoção na tela, livre para escolher")
+	em_jogo["partida"]["fim"] = {"analisando": true, "preparando_resumo": false}
+	conferir(Captura.ocupado(em_jogo), "a análise do fim, espera")
+	em_jogo["partida"]["fim"] = {"analisando": false, "preparando_resumo": false}
+	conferir(not Captura.ocupado(em_jogo), "fim com a análise pronta, livre")
 
 	# Promoção e aviso
 	var dialogos := Dialogos.new()
