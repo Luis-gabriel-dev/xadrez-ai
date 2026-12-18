@@ -7,9 +7,9 @@ import pytest
 from xadrez3d import config as modulo_config
 from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.sessao import Sessao
+from xadrez3d.aplicacao.tarefas import Tarefas
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.ui_3d.app import Jogo
-from xadrez3d.ui_3d.tarefas import Tarefas
 
 
 @pytest.fixture

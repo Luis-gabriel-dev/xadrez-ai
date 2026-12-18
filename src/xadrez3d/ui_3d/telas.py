@@ -9,11 +9,11 @@ from dataclasses import dataclass
 import chess
 from ursina import Button, Entity, InputField, camera, color, destroy
 
+from xadrez3d.aplicacao.controlador import Controlador
 from xadrez3d.aplicacao.exportar import url_lichess
 from xadrez3d.aplicacao.perfis import PRINCIPAL, TAMANHO_MAXIMO, criar_perfil, listar_perfis
 from xadrez3d.config import Config
 from xadrez3d.engine.niveis import NIVEIS, NOMES_NIVEIS
-from xadrez3d.ui_3d.controlador import Controlador
 from xadrez3d.ui_3d.painel import COR_BOTAO, botao, fundo, texto, trocar_texto
 
 COR_ESCOLHIDA = color.rgb(0.75, 0.55, 0.20)

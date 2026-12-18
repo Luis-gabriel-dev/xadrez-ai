@@ -10,8 +10,8 @@ from collections.abc import Callable
 import chess
 from ursina import Button, Entity, Text, camera, color, destroy, time
 
+from xadrez3d.aplicacao.controlador import Controlador
 from xadrez3d.core.relogio import formatar
-from xadrez3d.ui_3d.controlador import Controlador
 from xadrez3d.ui_3d.sons import Sons
 
 FUNDO = color.rgba(0.08, 0.07, 0.07, 0.82)

@@ -1,4 +1,4 @@
-"""O jogo da interface 3D jogado só com cliques, sem abrir janela.
+"""O jogo das telas 3D jogado só com cliques, sem abrir janela.
 
 A IA roda de verdade na thread de trabalho; `tarefas.esperar()` faz o papel do `update()`
 da tela, que traz os resultados pela fila."""
@@ -10,12 +10,12 @@ import chess
 import pytest
 
 from xadrez3d.aplicacao.assistente import Assistente
+from xadrez3d.aplicacao.controlador import Controlador, Mensagem, historico_san
 from xadrez3d.aplicacao.sessao import Forca
+from xadrez3d.aplicacao.tarefas import Tarefas
 from xadrez3d.config import ConfigIniciante
 from xadrez3d.engine.niveis import parametros_do_nivel
 from xadrez3d.tutor.tutor import Tutor
-from xadrez3d.ui_3d.controlador import Controlador, Mensagem, historico_san
-from xadrez3d.ui_3d.tarefas import Tarefas
 
 from ..analysis.avaliador_falso import AvaliadorFalso
 

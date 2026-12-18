@@ -18,18 +18,18 @@ from ursina import Entity, Ursina, application, camera, color, destroy, invoke, 
 
 from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.assistente import Assistente, avaliador_do_iniciante
+from xadrez3d.aplicacao.controlador import Controlador, Mensagem
 from xadrez3d.aplicacao.modelos import embeddings_da_config
 from xadrez3d.aplicacao.sessao import Sessao, tutor_da_config
+from xadrez3d.aplicacao.tarefas import Tarefas
 from xadrez3d.config import Config, carregar_config
 from xadrez3d.core.relogio import ControleDeTempo, Relogio
 from xadrez3d.engine.niveis import NIVEIS
 from xadrez3d.memory.banco import Memoria
 from xadrez3d.tutor import glossario
 from xadrez3d.ui_3d.cena import Cena
-from xadrez3d.ui_3d.controlador import Controlador, Mensagem
 from xadrez3d.ui_3d.painel import Balao, Dialogos, Painel
 from xadrez3d.ui_3d.sons import Sons
-from xadrez3d.ui_3d.tarefas import Tarefas
 from xadrez3d.ui_3d.telas import Escolhas, TelaFim, TelaInicial
 
 AbrirPerfil = Callable[[perfis.Perfil], Sessao]

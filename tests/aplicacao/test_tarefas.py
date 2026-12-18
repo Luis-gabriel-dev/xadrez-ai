@@ -2,7 +2,7 @@ import threading
 
 import pytest
 
-from xadrez3d.ui_3d.tarefas import Tarefas
+from xadrez3d.aplicacao.tarefas import Tarefas
 
 
 @pytest.fixture

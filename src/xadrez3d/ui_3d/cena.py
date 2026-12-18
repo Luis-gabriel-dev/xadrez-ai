@@ -23,8 +23,9 @@ from ursina import (
 )
 from ursina.shaders import lit_with_shadows_shader
 
-from xadrez3d.ui_3d.controlador import Controlador
-from xadrez3d.ui_3d.coordenadas import casa_para_pos, movimentos_do_lance, pos_para_casa
+from xadrez3d.aplicacao.controlador import Controlador
+from xadrez3d.aplicacao.movimentos import movimentos_do_lance
+from xadrez3d.ui_3d.coordenadas import casa_para_pos, pos_para_casa
 from xadrez3d.ui_3d.orbita import Orbita
 from xadrez3d.ui_3d.pecas import criar_peca, malha_cilindro
 

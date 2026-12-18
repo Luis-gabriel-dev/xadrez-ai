@@ -1,4 +1,5 @@
-"""A partida na interface 3D, sem nada do Ursina: dá para testar o jogo todo sem janela.
+"""A partida das telas 3D (Ursina e Godot), sem nada de tela: dá para testar o jogo todo
+sem janela.
 
 A cena só lê o estado daqui (peças, destaques, mensagens, histórico) e repassa os cliques.
 O que é lento (motor, Stockfish, LLM, banco) vai para `Tarefas` e volta pela fila.
@@ -16,6 +17,7 @@ import chess
 from xadrez3d.aplicacao import sons
 from xadrez3d.aplicacao.assistente import Assistente
 from xadrez3d.aplicacao.sessao import Forca
+from xadrez3d.aplicacao.tarefas import Tarefas
 from xadrez3d.core.aberturas import nome_da_abertura
 from xadrez3d.core.partida import FimDeJogo, Partida
 from xadrez3d.core.relogio import Relogio
@@ -23,7 +25,6 @@ from xadrez3d.engine.motor import FonteDeErros, escolher_lance
 from xadrez3d.engine.niveis import ParametrosForca
 from xadrez3d.engine.tempo import com_relogio
 from xadrez3d.tutor import Personalidade
-from xadrez3d.ui_3d.tarefas import Tarefas
 
 EscolherLance = Callable[
     [chess.Board, ParametrosForca, random.Random, FonteDeErros | None], chess.Move
