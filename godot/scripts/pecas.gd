@@ -19,12 +19,13 @@ const BRANCA := {
 	"cor_vidro": Color(0.7, 0.75, 0.9),
 	"opacidade": 0.12,
 	"cor_borda": Color(0.7, 0.8, 1.0),
-	"brilho_borda": 0.8,
+	"brilho_borda": 0.6,
 	"cor_azul": Color(0.1, 0.45, 1.0),
 	"cor_rosa": Color(1.0, 0.3, 0.7),
-	"brilho_galaxia": 2.2,
+	"brilho_galaxia": 1.4,
 	"densidade_galaxia": 1.0,
-	"brilho_estrelas": 2.0,
+	"brilho_estrelas": 5.0,
+	"chance_fina": 0.4,
 	"rugosidade": 0.03,
 }
 ## Pretas: vidro fumê, mais escuro e menos transparente, galáxia mais apagada.

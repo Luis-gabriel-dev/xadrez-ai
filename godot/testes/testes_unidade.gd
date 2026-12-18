@@ -74,6 +74,11 @@ func _testar_porta() -> void:
 	conferir(Principal.porta_dos_argumentos(PackedStringArray([]), "abc") == 0, "ambiente inválido")
 	var ambos := Principal.porta_dos_argumentos(PackedStringArray(["--porta", "5"]), "47800")
 	conferir(ambos == 5, "o argumento ganha do ambiente")
+	# O céu desenha as estrelas pelo tamanho do pixel: FOV 40° numa janela de 800 px.
+	var pixel := Principal.angulo_do_pixel(40.0, 800)
+	conferir(absf(pixel - 2.0 * tan(deg_to_rad(20.0)) / 800.0) < 1e-7, "ângulo do pixel")
+	conferir(Principal.angulo_do_pixel(40.0, 400) > pixel, "janela menor, pixel maior")
+	conferir(Principal.angulo_do_pixel(40.0, 0) > 0.0, "altura zero não divide por zero")
 
 
 func _testar_pecas() -> void:

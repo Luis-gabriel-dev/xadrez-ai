@@ -11,6 +11,7 @@ extends Node3D
 @onready var pecas: Pecas = $Pecas
 @onready var camera: CameraOrbital = $Camera
 @onready var situacao: Label = $HUD/Situacao
+@onready var ambiente: WorldEnvironment = $Ambiente
 
 ## O último estado recebido, inteiro.
 var estado: Dictionary = {}
@@ -23,6 +24,8 @@ func _ready() -> void:
 	conexao.erro_recebido.connect(func(m: String): push_warning("servidor: " + m))
 	conexao.caiu.connect(_ao_cair)
 	pecas.sincronizar(Xadrez.FEN_INICIAL)
+	get_viewport().size_changed.connect(_acertar_estrelas_do_ceu)
+	_acertar_estrelas_do_ceu()
 	var porta := porta_dos_argumentos(OS.get_cmdline_user_args(), OS.get_environment("XADREZ_PORTA"))
 	if porta > 0:
 		situacao.text = "Conectando..."
@@ -41,6 +44,18 @@ static func porta_dos_argumentos(argumentos: PackedStringArray, ambiente := "") 
 		if a == "--porta" and i + 1 < argumentos.size():
 			return int(argumentos[i + 1])
 	return int(ambiente) if ambiente.is_valid_int() else 0
+
+
+## O ângulo (radianos) que um pixel cobre na vertical. O céu usa para desenhar as
+## estrelas com o tamanho de um ou dois pixels em qualquer janela.
+static func angulo_do_pixel(fov_graus: float, altura: int) -> float:
+	return 2.0 * tan(deg_to_rad(fov_graus) / 2.0) / maxf(altura, 1.0)
+
+
+func _acertar_estrelas_do_ceu() -> void:
+	var ceu := ambiente.environment.sky.sky_material as ShaderMaterial
+	var altura := get_viewport().get_visible_rect().size.y
+	ceu.set_shader_parameter("tamanho_pixel", angulo_do_pixel(camera.camera.fov, int(altura)))
 
 
 ## O estado da partida, ou {} na tela inicial.
