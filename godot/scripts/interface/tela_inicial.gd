@@ -1,15 +1,12 @@
 class_name TelaInicial
 extends Control
-## Perfil, cor, relógio, nível e modo iniciante, como a tela inicial do Ursina, em grupos
-## de pílulas. As opções e o que está escolhido vêm do estado (`inicial`); cada botão
+## Perfil, cor, relógio, nível e modo iniciante, como a tela inicial do Ursina: o perfil
+## numa lista que abre (com busca), o resto em grupos de pílulas. As opções e o que está escolhido vêm do estado (`inicial`); cada botão
 ## manda um `escolher`.
 
 signal comando(nome: String, campos: Dictionary)
 
-## Quantos perfis cabem na linha (o principal e o escolhido sempre aparecem).
-const PERFIS_MOSTRADOS := 4
-
-var perfil: LinhaOpcoes
+var perfil: SeletorPerfil
 var cor: LinhaOpcoes
 var relogio: LinhaOpcoes
 var nivel: LinhaOpcoes
@@ -56,8 +53,8 @@ func _init() -> void:
 	var linha_perfil := HBoxContainer.new()
 	linha_perfil.add_theme_constant_override("separation", 28)
 	coluna.add_child(linha_perfil)
-	perfil = LinhaOpcoes.new("Perfil")
-	perfil.escolheu.connect(func(v): _escolher("perfil", v))
+	perfil = SeletorPerfil.new()
+	perfil.escolheu.connect(func(chave: String): _escolher("perfil", chave))
 	linha_perfil.add_child(perfil)
 	var novo := VBoxContainer.new()
 	novo.add_theme_constant_override("separation", 6)
@@ -138,7 +135,7 @@ static func _espaco(altura: int) -> Control:
 ## Mostra a tela inicial (o dicionário `inicial` do estado).
 func mostrar(inicial: Dictionary) -> void:
 	var e: Dictionary = inicial.get("escolhas", {})
-	perfil.mostrar(perfis_mostrados(inicial.get("perfis", []), e.get("perfil")), e.get("perfil"))
+	perfil.mostrar(inicial.get("perfis", []), e.get("perfil"))
 	cor.mostrar([["Brancas", "brancas"], ["Pretas", "pretas"]], e.get("cor"))
 	relogio.mostrar(_pares(inicial.get("relogios", [])), e.get("relogio"))
 	nivel.mostrar(_pares(inicial.get("niveis", [])), e.get("nivel"))
@@ -146,22 +143,6 @@ func mostrar(inicial: Dictionary) -> void:
 	var texto_erro = inicial.get("erro")
 	erro.text = texto_erro if texto_erro is String else ""
 	erro.visible = erro.text != ""
-
-
-## Os perfis da linha: o principal, o escolhido e os outros até `PERFIS_MOSTRADOS`.
-static func perfis_mostrados(perfis: Array, escolhido: Variant) -> Array:
-	if perfis.is_empty():
-		return []
-	var mostrados := [perfis[0]]
-	for p in perfis.slice(1):
-		if p.get("chave") == escolhido:
-			mostrados.append(p)
-	for p in perfis.slice(1):
-		if mostrados.size() >= PERFIS_MOSTRADOS:
-			break
-		if not mostrados.has(p):
-			mostrados.append(p)
-	return mostrados.map(func(p): return [str(p["nome"]).left(12), p["chave"]])
 
 
 static func _pares(opcoes: Array) -> Array:

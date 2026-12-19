@@ -449,15 +449,14 @@ func _testar_interface() -> void:
 		"relogios": [{"valor": null, "nome": "Sem"}, {"valor": "10+5", "nome": "10+5"}],
 		"erro": null,
 	}
-	var nomes := TelaInicial.perfis_mostrados(inicial["perfis"], "ana").map(func(o): return o[0])
-	conferir(nomes == ["Principal", "Ana", "Bia", "Caio"], "perfis: o principal, o escolhido e os primeiros: %s" % [nomes])
+	_testar_seletor_perfil()
 	var tela := TelaInicial.new()
 	comandos = _gravar(tela)
 	tela.mostrar(inicial)
 	conferir(tela.nivel.escolhido_agora() == "2 Casual", "nível escolhido")
 	conferir(tela.relogio.escolhido_agora() == "Sem", "relógio escolhido (null)")
 	conferir(tela.iniciante.escolhido_agora() == "Desligado", "modo iniciante escolhido")
-	conferir(tela.perfil.escolhido_agora() == "Ana", "perfil escolhido")
+	conferir(tela.perfil.botao.text == "Ana" and tela.perfil.perfis.size() == 5, "perfil escolhido no botão")
 	conferir(not tela.erro.visible, "sem erro")
 	var escolhido := tela.nivel.fila.get_child(1) as Button
 	conferir(Tema.tipo_do_botao(escolhido) == "escolhido" and Tema.tipo_do_botao(tela.nivel.fila.get_child(0)) == "normal", "a pílula escolhida fica violeta")
@@ -610,3 +609,64 @@ func _testar_progresso() -> void:
 	tela.fechar.pressed.emit()
 	conferir(comandos == [["fechar_progresso", {}]], "Fechar: %s" % [comandos])
 	tela.free()
+
+
+func _testar_seletor_perfil() -> void:
+	var perfis := [
+		{"chave": "principal", "nome": "Principal"}, {"chave": "jose", "nome": "José"},
+		{"chave": "joana", "nome": "Joana"}, {"chave": "bia", "nome": "Bia"},
+	]
+	for i in 12:
+		perfis.append({"chave": "p%d" % i, "nome": "Perfil %d" % i})
+	conferir(SeletorPerfil.normalizar("José ÇÃO") == "jose cao", "busca sem acento e sem maiúscula")
+	var achados := SeletorPerfil.filtrar(perfis, " jo ").map(func(p): return p["chave"])
+	conferir(achados == ["jose", "joana"], "filtro pelo nome: %s" % [achados])
+	conferir(SeletorPerfil.filtrar(perfis, "").size() == perfis.size(), "busca vazia, todos")
+	conferir(SeletorPerfil.nome_de(perfis, "jose") == "José" and SeletorPerfil.nome_de(perfis, "sumiu") == "sumiu", "o nome do perfil")
+
+	var s := SeletorPerfil.new()
+	var escolhas := []
+	s.escolheu.connect(func(c): escolhas.append(c))
+	s.mostrar(perfis, "bia")
+	conferir(s.botao.text == "Bia" and not s.lista.visible, "fechado, o escolhido no botão")
+	s.botao.pressed.emit()
+	conferir(s.lista.visible, "o botão abre a lista")
+	conferir(s.nomes_na_lista().size() == perfis.size(), "todos os perfis na lista")
+	conferir(s.rolagem.custom_minimum_size.y == SeletorPerfil.ALTURA_ITEM * 6.5, "muitos perfis: a lista rola, com meio item à mostra")
+	conferir(SeletorPerfil.altura_da_lista(6) == SeletorPerfil.ALTURA_ITEM * 6 and SeletorPerfil.altura_da_lista(0) == SeletorPerfil.ALTURA_ITEM, "até 6, todos; nenhum, a linha do aviso")
+	var bia := s.itens.find_child("Perfil_bia", false, false) as Button
+	conferir(bia != null and Tema.tipo_do_botao(bia) == "escolhido", "o escolhido em violeta na lista")
+	s.busca.text = "jo"
+	s.busca.text_changed.emit("jo")
+	conferir(s.nomes_na_lista() == PackedStringArray(["José", "Joana"]), "a busca filtra: %s" % [s.nomes_na_lista()])
+	conferir(s.rolagem.custom_minimum_size.y == SeletorPerfil.ALTURA_ITEM * 2, "poucos achados, lista baixa")
+	conferir(s.lista.size.y == s.lista.get_combined_minimum_size().y, "a caixa encolhe junto: %s" % s.lista.size)
+	s.busca.text_submitted.emit("jo")
+	conferir(escolhas == ["jose"] and not s.lista.visible, "Enter escolhe o primeiro e fecha")
+	s.mostrar(perfis, "jose")
+	s.abrir()
+	conferir(s.busca.text == "", "abrir de novo limpa a busca")
+	(s.itens.find_child("Perfil_jose", false, false) as Button).pressed.emit()
+	conferir(escolhas == ["jose"] and not s.lista.visible, "escolher o mesmo só fecha")
+	s.abrir()
+	(s.itens.find_child("Perfil_p11", false, false) as Button).pressed.emit()
+	conferir(escolhas == ["jose", "p11"], "escolher outro manda a chave")
+	s.abrir()
+	s.busca.text = "xyz"
+	s.busca.text_changed.emit("xyz")
+	conferir(s.nomes_na_lista().is_empty() and s.itens.get_child_count() == 1, "nada achado: um aviso")
+	s.escolher_primeiro()
+	conferir(escolhas.size() == 2 and s.lista.visible, "Enter sem achado não faz nada")
+	var clique := InputEventMouseButton.new()
+	clique.button_index = MOUSE_BUTTON_LEFT
+	clique.pressed = true
+	clique.position = s.lista.position + Vector2(10, 10)
+	conferir(not s.clique_fora(clique), "clique dentro da lista não fecha")
+	clique.position = s.lista.position + Vector2(-50, 10)
+	conferir(s.clique_fora(clique), "clique fora da lista fecha")
+	clique.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	conferir(not s.clique_fora(clique), "a roda fora da lista não fecha")
+	s.fechar()
+	clique.button_index = MOUSE_BUTTON_LEFT
+	conferir(not s.clique_fora(clique), "lista fechada: nada a fazer")
+	s.free()

@@ -104,7 +104,8 @@ def argumentos_da_tela(parser: argparse.ArgumentParser) -> None:
         help="com --captura: casas clicadas antes da imagem; aceita também dica, explicar, "
         "desfazer, virar, som, encerrar, dama/torre/bispo/cavalo (promoção), sim, nao "
         "(aviso), resumo, nova, jogar, perfil=NOME (na tela inicial), progresso, "
-        "fechar_progresso e painel (esconde ou mostra o painel)",
+        "fechar_progresso, painel (esconde ou mostra o painel) e perfis (abre a lista de "
+        "perfis)",
     )
 
 

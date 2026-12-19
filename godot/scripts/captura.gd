@@ -9,7 +9,8 @@ extends Node
 ## virar, som e encerrar são os botões do painel; dama, torre, bispo e cavalo, os da
 ## promoção; sim e nao, os do aviso; resumo e nova, os da tela de fim; jogar e
 ## perfil=NOME, os da tela inicial; progresso e fechar_progresso abrem e fecham o
-## progresso da IA (pela tela inicial ou pela de fim); painel esconde ou mostra o painel.
+## progresso da IA (pela tela inicial ou pela de fim); painel esconde ou mostra o painel;
+## perfis abre a lista de perfis da tela inicial.
 
 ## Pausa depois de cada ação, para o servidor responder.
 const PAUSA_S := 0.5
@@ -148,6 +149,8 @@ func fazer(acao: String) -> bool:
 			return _apertar(principal.tela_progresso.fechar, acao)
 		"painel":
 			return _apertar(principal.botao_painel, acao)
+		"perfis":
+			return _apertar(principal.tela_inicial.perfil.botao, acao)
 	if e_casa(acao):
 		return _clicar_na_casa(acao)
 	print("[captura] ação desconhecida: %s" % acao)
