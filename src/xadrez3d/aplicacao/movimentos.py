@@ -1,6 +1,6 @@
-"""O que se move em cada lance, para as telas 3D animarem (Ursina e Godot).
+"""O que se move em cada lance, para a tela 3D (Godot) animar.
 
-Usa as regras do python-chess (roque, en passant); as telas só recebem as casas.
+Usa as regras do python-chess (roque, en passant); a tela só recebe as casas.
 """
 
 from __future__ import annotations

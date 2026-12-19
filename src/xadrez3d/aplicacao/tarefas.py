@@ -2,8 +2,8 @@
 
 O motor, o Stockfish, o Ollama e o banco rodam numa thread de trabalho só. Como é uma
 só, nunca duas tarefas mexem no Stockfish ou no SQLite ao mesmo tempo. O resultado volta
-por uma fila, e `processar()` (chamado no `update()` do Ursina, ou no laço do servidor da
-Godot) roda os retornos na thread da tela, a única que mexe no estado que a tela desenha.
+por uma fila, e `processar()` (chamado no laço do servidor da Godot) roda os retornos na
+thread da tela, a única que mexe no estado que a tela desenha.
 
 A thread é "daemon": fechar a janela fecha o jogo na hora, mesmo com o LLM no meio de
 uma resposta. (Com o `ThreadPoolExecutor`, o Python esperava a tarefa terminar antes de

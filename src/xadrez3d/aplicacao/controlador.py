@@ -1,5 +1,4 @@
-"""A partida das telas 3D (Ursina e Godot), sem nada de tela: dá para testar o jogo todo
-sem janela.
+"""A partida da tela 3D (Godot), sem nada de tela: dá para testar o jogo todo sem janela.
 
 A cena só lê o estado daqui (peças, destaques, mensagens, histórico) e repassa os cliques.
 O que é lento (motor, Stockfish, LLM, banco) vai para `Tarefas` e volta pela fila.

@@ -1,4 +1,4 @@
-"""A troca de perfil no jogo 3D, sem abrir janela (só a parte que não cria entidades)."""
+"""O `Jogo` das telas 3D sem tela: a troca de perfil."""
 
 from dataclasses import replace
 
@@ -6,10 +6,10 @@ import pytest
 
 from xadrez3d import config as modulo_config
 from xadrez3d.aplicacao import perfis
+from xadrez3d.aplicacao.jogo import Jogo
 from xadrez3d.aplicacao.sessao import Sessao
 from xadrez3d.aplicacao.tarefas import Tarefas
 from xadrez3d.memory.banco import Memoria
-from xadrez3d.ui_3d.app import Jogo
 
 
 @pytest.fixture

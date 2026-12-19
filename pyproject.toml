@@ -11,14 +11,12 @@ requires-python = ">=3.11"
 dependencies = [
     "chess>=1.11,<2",  # a busca usa Board._transposition_key (API interna)
     "ollama>=0.4,<1",
-    "ursina>=8.3,<9",
     "websockets>=15,<18",  # servidor da tela Godot (Fase 5b)
 ]
 
 [project.scripts]
 xadrez = "xadrez3d.ui_terminal.jogo:main"
 xadrez-simular = "xadrez3d.ui_terminal.simulacao:main"
-xadrez-3d = "xadrez3d.ui_3d.app:main"
 xadrez-servidor = "xadrez3d.servidor.rede:main"
 xadrez-godot = "xadrez3d.servidor.abrir_godot:main"
 

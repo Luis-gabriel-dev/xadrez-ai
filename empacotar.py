@@ -3,11 +3,10 @@
 A pasta fica pronta para copiar para outro computador com Windows, sem instalar Python:
 
     dist/xadrez3d/
-        xadrez.exe            o jogo no terminal
-        xadrez-3d.exe         o jogo em 3D
+        xadrez.exe            o jogo no terminal (a tela Godot entra numa tarefa da Fase 5b)
         config.toml           a mesma configuração do projeto (um config.local.toml ao lado
                               muda só aquela máquina)
-        assets/               sons (e modelos das peças, se houver)
+        assets/               sons
         tools/stockfish/      o Stockfish, com a licença dele
         data/                 criada no primeiro jogo: memória, lições e partidas
         _internal/            Python e as bibliotecas
@@ -34,11 +33,10 @@ EXTRAS = (
     ("config.toml", "config.toml", True),
     ("README.md", "README.md", True),
     ("assets/sons", "assets/sons", True),
-    ("assets/modelos", "assets/modelos", False),
     ("tools/stockfish/stockfish.exe", "tools/stockfish/stockfish.exe", True),
     ("tools/stockfish/Copying.txt", "tools/stockfish/Copying.txt", False),
 )
-"""O que vai ao lado dos executáveis. `data/` e `config.local.toml` do projeto ficam de
+"""O que vai ao lado do executável. `data/` e `config.local.toml` do projeto ficam de
 fora: são desta máquina."""
 
 PRESERVAR = ("data", "config.local.toml")
@@ -120,9 +118,8 @@ def conferir(destino: Path) -> list[str]:
     """Roda o `xadrez.exe` empacotado num comando que não joga (lista os perfis) e devolve
     os problemas encontrados."""
     exe = destino / "xadrez.exe"
-    for nome in ("xadrez.exe", "xadrez-3d.exe"):
-        if not (destino / nome).exists():
-            return [f"não foi criado: {nome}"]
+    if not exe.exists():
+        return ["não foi criado: xadrez.exe"]
     r = subprocess.run(
         [str(exe), "--perfis"], capture_output=True, text=True, encoding="utf-8", timeout=120
     )
@@ -176,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Problema no executável: {erro}")
         return 1
     print(f"Pronto: {destino} ({tamanho_mb(destino):.0f} MB).")
-    print("Para jogar: xadrez-3d.exe (3D) ou xadrez.exe (terminal).")
+    print("Para jogar: xadrez.exe (terminal).")
     return 0
 
 

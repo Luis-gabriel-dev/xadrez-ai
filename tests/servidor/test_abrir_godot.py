@@ -59,7 +59,7 @@ def test_mensagem_clara_sem_a_godot(tmp_path):
     texto = problema_com_a_godot(godot)
     assert str(godot.executavel) in texto
     assert "config.local.toml" in texto and "[godot]" in texto
-    assert "xadrez-3d" in texto  # a saída que continua funcionando
+    assert "terminal: xadrez" in texto  # a saída que continua funcionando
 
     exe = tmp_path / "godot.exe"
     exe.write_bytes(b"")

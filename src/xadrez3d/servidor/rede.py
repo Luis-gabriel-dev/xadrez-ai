@@ -2,10 +2,9 @@
 
 Escuta só em 127.0.0.1, numa porta livre escolhida na hora (ou `--porta`), e avisa a
 porta numa linha `PORTA <n>` na saída, para quem abriu o servidor (o `xadrez-godot`)
-saber onde a Godot deve conectar. Aceita uma tela por vez. O laço faz o papel do `update()`
-do Ursina: a cada volta, traz os resultados da thread de trabalho e manda o estado se ele
-mudou. Quando a tela fecha a conexão (ou manda `sair`), o servidor fecha o Stockfish e os
-bancos e termina.
+saber onde a Godot deve conectar. Aceita uma tela por vez. A cada volta do laço, traz os
+resultados da thread de trabalho e manda o estado se ele mudou. Quando a tela fecha a
+conexão (ou manda `sair`), o servidor fecha o Stockfish e os bancos e termina.
 """
 
 from __future__ import annotations
@@ -29,6 +28,7 @@ from xadrez3d.config import carregar_config
 from xadrez3d.core.relogio import ControleDeTempo
 from xadrez3d.engine.niveis import NIVEIS
 from xadrez3d.servidor.servidor import ErroDeComando, Servidor
+from xadrez3d.tutor import glossario
 
 ENDERECO = "127.0.0.1"
 INTERVALO_S = 1 / 30
@@ -118,11 +118,19 @@ def argumentos_do_jogo(parser: argparse.ArgumentParser) -> None:
         "--dados", metavar="PASTA", help="pasta do banco e dos PGNs só nesta execução"
     )
     parser.add_argument(
-        "--nivel", type=_ler_nivel, default=False, help="com --cor, começa já na partida"
+        "--nivel",
+        type=_ler_nivel,
+        default=False,
+        help="com --cor (ou --exemplo), começa já na partida",
     )
     parser.add_argument("--cor", choices=["brancas", "pretas"])
     parser.add_argument("--relogio", metavar="MIN+SEG")
     parser.add_argument("--iniciante", action="store_true")
+    parser.add_argument(
+        "--exemplo",
+        metavar="TERMO",
+        help="a primeira partida começa na posição de exemplo do glossário (modo iniciante)",
+    )
 
 
 def montar_servidor(
@@ -130,6 +138,11 @@ def montar_servidor(
 ) -> tuple[Jogo, Servidor]:
     """Abre a sessão do perfil e monta o jogo e o servidor com as escolhas da linha de
     comando. Quem chama fecha o `Jogo` no fim."""
+    verbete = None
+    if args.exemplo:
+        verbete = glossario.buscar(args.exemplo)
+        if verbete is None:
+            parser.error(f"--exemplo: termos são {glossario.lista_de_termos()}")
     if args.relogio:
         try:
             ControleDeTempo.ler(args.relogio)
@@ -145,17 +158,26 @@ def montar_servidor(
     sessao, abrir_perfil = abrir_sessoes(config_base, perfil, args.modelo)
     sessao.aquecer_tutor()
     jogo = Jogo(
-        sessao, Tarefas(), config_base=config_base, perfil=perfil, abrir_perfil=abrir_perfil
+        sessao,
+        Tarefas(),
+        fen=verbete.fen if verbete else None,
+        config_base=config_base,
+        perfil=perfil,
+        abrir_perfil=abrir_perfil,
     )
     escolhas = jogo.escolhas_iniciais()
-    escolhas.iniciante = escolhas.iniciante or args.iniciante
+    escolhas.iniciante = escolhas.iniciante or args.iniciante or verbete is not None
     escolhas.relogio = args.relogio
+    if verbete is not None:  # quem joga é quem tem a vez na posição do exemplo
+        escolhas.cor = chess.Board(verbete.fen).turn
     if args.cor:
         escolhas.cor = chess.WHITE if args.cor == "brancas" else chess.BLACK
     if args.nivel is not False:
         escolhas.nivel = args.nivel
     servidor = Servidor(
-        jogo, escolhas=escolhas, partida_ja=args.nivel is not False and bool(args.cor)
+        jogo,
+        escolhas=escolhas,
+        partida_ja=args.nivel is not False and bool(args.cor or verbete),
     )
     return jogo, servidor
 

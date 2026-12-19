@@ -23,10 +23,10 @@ caminho = "C:/caminho/para/stockfish.exe"
 
 ```bash
 pip install -e ".[empacotar]"   # o PyInstaller, só no venv
-python empacotar.py              # cria dist/xadrez3d/ (~270 MB, leva 1 a 2 minutos)
+python empacotar.py              # cria dist/xadrez3d/ (leva 1 a 2 minutos)
 ```
 
-A pasta `dist/xadrez3d/` tem `xadrez-3d.exe` (o jogo em 3D), `xadrez.exe` (o terminal), o `config.toml`, os sons e o Stockfish. Ela pode ser copiada para outro computador com Windows. A memória da IA e as partidas ficam em `dist/xadrez3d/data/`, separadas das do projeto; para levar as suas, copie a pasta `data/` para lá. Empacotar de novo guarda e devolve o `data/` e o `config.local.toml` que estiverem na pasta. O Ollama não vai junto: sem ele, o jogo funciona sem os textos do tutor. O python-chess e o Stockfish são GPL 3; se for distribuir o executável, o código do projeto vai junto com a mesma licença.
+A pasta `dist/xadrez3d/` tem `xadrez.exe` (o jogo no terminal; a tela Godot ainda não entra no pacote), o `config.toml`, os sons e o Stockfish. Ela pode ser copiada para outro computador com Windows. A memória da IA e as partidas ficam em `dist/xadrez3d/data/`, separadas das do projeto; para levar as suas, copie a pasta `data/` para lá. Empacotar de novo guarda e devolve o `data/` e o `config.local.toml` que estiverem na pasta. O Ollama não vai junto: sem ele, o jogo funciona sem os textos do tutor. O python-chess e o Stockfish são GPL 3; se for distribuir o executável, o código do projeto vai junto com a mesma licença.
 
 ## Testes
 
@@ -36,44 +36,35 @@ pytest
 
 ## Jogar em 3D
 
-Com o `.venv` ativado:
+A tela 3D, com o tema espacial, roda na Godot 4.8; o jogo, a IA e o tutor continuam em Python e conversam com ela por WebSocket (`docs/PROTOCOLO.md`). A Godot fica em `tools/godot/` (fora do git) ou onde `[godot] executavel` apontar no `config.local.toml`. Com o `.venv` ativado:
 
 ```bash
-xadrez-3d                              # tela inicial: perfil, cor, relógio, nível e modo iniciante
-xadrez-3d --perfil Ana                 # já com o perfil da Ana escolhido
-xadrez-3d --relogio 10+5               # já com o relógio de 10 minutos + 5 s por lance
-xadrez-3d --nivel 2 --cor pretas       # direto para a partida
-xadrez-3d --iniciante                  # já com o modo iniciante ligado
-xadrez-3d --exemplo en_passant         # começa na posição de exemplo de um termo do glossário
+xadrez-godot                           # tela inicial: perfil, cor, relógio, nível e modo iniciante
+xadrez-godot --perfil Ana              # já com o perfil da Ana escolhido
+xadrez-godot --relogio 10+5            # já com o relógio de 10 minutos + 5 s por lance
+xadrez-godot --nivel 2 --cor pretas    # direto para a partida
+xadrez-godot --iniciante               # já com o modo iniciante ligado
+xadrez-godot --exemplo en_passant      # começa na posição de exemplo de um termo do glossário
+xadrez-godot --janela 1600x1000        # a interface acompanha o tamanho da janela
+xadrez-godot --nivel 2 --cor brancas --captura tela.png --cliques e2,e4,dica
+                                       # joga os cliques, salva a imagem e fecha
 ```
 
-Clique na peça e depois no destino. As cores dos destinos: verde é lance normal, vermelho é captura, azul é roque e roxo é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro), Som e Encerrar. As falas da IA e as explicações do tutor aparecem no balão, embaixo. No fim da partida, a tela mostra a análise do Stockfish, oferece o resumo explicado e um botão para abrir a partida no Lichess.
+Na primeira vez ele prepara o projeto Godot (leva um minuto). Fechar a janela fecha tudo.
 
-Com relógio, o tempo de cada um aparece no painel; quem zera perde (ou empata, se o adversário não tiver material para dar mate). A IA divide o tempo que tem entre os lances. No terminal, o seu tempo conta enquanto você digita.
+Clique na peça e depois no destino. As cores dos destinos: lima é lance normal, vermelho é captura, violeta é roque e âmbar é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro, ou a tecla V), Som e Encerrar. As falas da IA e as explicações do tutor aparecem no balão, embaixo, e somem depois do tempo de ler. No fim da partida, a tela mostra a análise do Stockfish, oferece o resumo explicado e um botão para abrir a partida no Lichess.
+
+O botão no alto, ao lado do painel da direita (ou a tecla P), esconde o painel e deixa o tabuleiro no meio da tela; ele volta sozinho no fim da partida.
+
+Com relógio, o tempo de cada um fica junto do tabuleiro: o da IA acima das peças dela e o seu embaixo da borda do seu lado. Quem zera perde (ou empata, se o adversário não tiver material para dar mate). A IA divide o tempo que tem entre os lances. No terminal, o seu tempo conta enquanto você digita.
+
+O botão **Progresso da IA**, na tela inicial e na tela de fim, mostra o mesmo que o `xadrez --progresso`, com um gráfico de verdade: os erros graves da IA por 100 lances em cada partida (com o mouse em cima da coluna, os detalhes da partida), a tendência, o nível da IA que aprende, as mudanças de nível e as lições.
 
 Os sons (lance, captura, xeque, roque, fim e aviso) são gerados pelo próprio jogo em `assets/sons/`, sem arquivos de terceiros. O aviso toca antes de um lance perigoso no modo iniciante e quando o seu relógio passa de 10 s. Para desligar de vez, ou mudar o volume, use `[sons]` no `config.local.toml`. Depois de mudar a síntese em `aplicacao/sons.py`, rode `python -m xadrez3d.aplicacao.sons` para gravar os arquivos de novo.
 
 Para o Lichess vão só os lances (e a posição inicial, se a partida começou de um exemplo): sem nomes, sem conta e sem criar partida pública. Partidas muito longas vão até onde o endereço permite.
 
 O mesmo jogo existe no terminal (abaixo). As duas interfaces usam a mesma memória, a mesma análise e o mesmo tutor.
-
-### Na tela Godot (em construção)
-
-A nova tela 3D, com o tema espacial, roda na Godot 4.8; o jogo, a IA e o tutor continuam em Python. A Godot fica em `tools/godot/` (fora do git) ou onde `[godot] executavel` apontar no `config.local.toml`.
-
-```bash
-xadrez-godot                           # abre a Godot com a tela inicial
-xadrez-godot --nivel 2 --cor pretas    # as mesmas opções do xadrez-3d (menos --exemplo)
-xadrez-godot --janela 1600x1000        # a interface acompanha o tamanho da janela
-xadrez-godot --nivel 2 --cor brancas --captura tela.png --cliques e2,e4,dica
-                                       # joga os cliques, salva a imagem e fecha
-```
-
-Na primeira vez ele prepara o projeto Godot (leva um minuto). Fechar a janela fecha tudo. O volume e o som desligado vêm de `[sons]`, como no `xadrez-3d`.
-
-O botão no alto, ao lado do painel da direita (ou a tecla P), esconde o painel e deixa o tabuleiro no meio da tela; ele volta sozinho no fim da partida. Com relógio, o tempo de cada um fica junto do tabuleiro: o da IA acima das peças dela e o seu embaixo da borda do seu lado.
-
-O botão **Progresso da IA**, na tela inicial e na tela de fim, mostra o mesmo que o `xadrez --progresso`, com um gráfico de verdade: os erros graves da IA por 100 lances em cada partida (com o mouse em cima da coluna, os detalhes da partida), a tendência, o nível da IA que aprende, as mudanças de nível e as lições.
 
 ### Aberturas e perfis
 

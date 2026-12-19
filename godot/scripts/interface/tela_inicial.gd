@@ -1,8 +1,8 @@
 class_name TelaInicial
 extends Control
-## Perfil, cor, relógio, nível e modo iniciante, como a tela inicial do Ursina: o perfil
-## numa lista que abre (com busca), o resto em grupos de pílulas. As opções e o que está escolhido vêm do estado (`inicial`); cada botão
-## manda um `escolher`.
+## Perfil, cor, relógio, nível e modo iniciante: o perfil numa lista que abre (com
+## busca), o resto em grupos de pílulas. As opções e o que está escolhido vêm do estado
+## (`inicial`); cada botão manda um `escolher`.
 
 signal comando(nome: String, campos: Dictionary)
 

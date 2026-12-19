@@ -35,7 +35,7 @@ def problema_com_a_godot(godot: ConfigGodot) -> str | None:
             "nesse caminho, ou aponte para a sua instalação no config.local.toml:\n"
             "  [godot]\n"
             '  executavel = "C:/caminho/para/Godot_v4.8-stable_win64.exe"\n'
-            "Sem a Godot, a tela 3D antiga continua disponível: xadrez-3d."
+            "Sem a Godot, o jogo continua no terminal: xadrez."
         )
     if not (godot.projeto / "project.godot").is_file():
         return (

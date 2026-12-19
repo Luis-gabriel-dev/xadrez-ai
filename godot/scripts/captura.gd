@@ -3,7 +3,7 @@ extends Node
 ## Com "-- --captura=arquivo.png [--cliques=e2,e4,dica,...]": faz as ações pedidas, uma
 ## de cada vez, pelo mesmo caminho do mouse e dos botões; espera a IA, a análise e as
 ## animações entre elas; salva a imagem da tela e fecha o jogo. Serve para conferir a
-## tela sem o editor, como o --captura do Ursina.
+## tela sem o editor.
 ##
 ## Ações: uma casa ("e2") é um clique pelo raio da câmera; dica, explicar, desfazer,
 ## virar, som e encerrar são os botões do painel; dama, torre, bispo e cavalo, os da

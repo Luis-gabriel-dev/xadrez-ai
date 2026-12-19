@@ -1,8 +1,7 @@
-"""Uma execução das telas 3D (Ursina e Godot), sem nada de tela: as escolhas da tela
-inicial, o perfil em uso, criar cada partida e fechar tudo ao sair.
+"""Uma execução da tela 3D, sem nada de tela: as escolhas da tela inicial, o perfil em
+uso, criar cada partida e fechar tudo ao sair.
 
-As telas só desenham: o Ursina herda o `Jogo` daqui e põe as entidades em volta; o
-servidor da Godot o usa direto.
+A tela só desenha: o servidor da Godot usa o `Jogo` daqui e manda o estado dele.
 """
 
 from __future__ import annotations

@@ -85,5 +85,5 @@ def test_raiz_no_executavel(monkeypatch, tmp_path):
 
 
 def test_receita_e_entradas_existem():
-    for arquivo in ("xadrez3d.spec", "entrada_xadrez.py", "entrada_3d.py"):
+    for arquivo in ("xadrez3d.spec", "entrada_xadrez.py"):
         assert (RAIZ / "pacote" / arquivo).exists()

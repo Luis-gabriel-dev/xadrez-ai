@@ -1,6 +1,6 @@
 class_name Sons
 extends Node
-## Toca os sons que o estado pede (`sons`), os mesmos .wav do Ursina, em assets/sons/.
+## Toca os sons que o estado pede (`sons`), os .wav de assets/sons/.
 ## Eles são gerados pelo Python (aplicacao/sons.py) e ficam fora do projeto Godot, então
 ## são lidos do disco na hora.
 
