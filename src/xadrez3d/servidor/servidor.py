@@ -16,6 +16,7 @@ import chess
 from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.exportar import url_lichess
 from xadrez3d.aplicacao.jogo import OPCOES_RELOGIO, Escolhas, Jogo, opcoes_de_nivel
+from xadrez3d.aplicacao.progresso import dados_do_progresso
 from xadrez3d.servidor import estado
 
 VERSAO_PROTOCOLO = 1
@@ -52,6 +53,9 @@ class Servidor:
         self.erro_inicial: str | None = None
         """Erro da tela inicial (nome de perfil inválido)."""
         self.saindo = False
+        self.progresso: dict[str, Any] | None = None
+        """A tela de progresso da IA, aberta por cima da tela atual, ou None."""
+        self._pedido_progresso = 0
         self.versao = 0
         self._ultimo: str | None = None
         self._sons: list[str] = []
@@ -69,6 +73,8 @@ class Servidor:
         """Uma volta do laço: traz os resultados da thread de trabalho e confere o relógio."""
         if self.jogo.controlador is not None:
             self.jogo.controlador.atualizar()
+        else:
+            self.jogo.tarefas.processar()  # o progresso pedido na tela inicial
 
     def estado(self) -> dict[str, Any]:
         """O estado inteiro agora (sem a versão e os sons, que dependem do envio)."""
@@ -79,11 +85,13 @@ class Servidor:
                     self.jogo.config_base, self.escolhas, self.erro_inicial
                 ),
                 "partida": None,
+                "progresso": self.progresso,
             }
         return {
             "tela": "partida",
             "inicial": None,
             "partida": estado.estado_partida(self.jogo.controlador),
+            "progresso": self.progresso,
         }
 
     def reenviar(self) -> None:
@@ -169,6 +177,7 @@ class Servidor:
 
     def _jogar(self, msg: dict[str, Any] | None = None) -> None:
         self.erro_inicial = None
+        self._fechar_progresso()
         self.jogo.criar_partida(self.escolhas).iniciar()
 
     # partida
@@ -193,6 +202,7 @@ class Servidor:
             raise ErroDeComando("encerre a partida antes (a análise roda no fim)")
         self.escolhas = self.jogo.escolhas_da_partida()
         self.jogo.controlador = None
+        self._fechar_progresso()
 
     def _lichess(self, msg: dict[str, Any]) -> None:
         c = self._c()
@@ -201,10 +211,45 @@ class Servidor:
         url, _ = url_lichess(c.partida.pgn(), c.cor_jogador)
         self.abrir_navegador(url)
 
+    # nas duas telas
+
+    def _ver_progresso(self, msg: dict[str, Any] | None = None) -> None:
+        """Abre o progresso da IA do perfil escolhido (na partida, só depois do fim). Os
+        dados são lidos na thread de trabalho: assim vêm depois da análise que estiver na
+        fila e nunca no meio dela."""
+        if self.jogo.controlador is None:
+            self.jogo.trocar_perfil(self.escolhas.perfil)
+        elif not self.jogo.controlador.encerrada:
+            raise ErroDeComando("o progresso abre na tela inicial ou depois do fim da partida")
+        self._pedido_progresso += 1
+        pedido = self._pedido_progresso
+        memoria = self.jogo.sessao.memoria
+        perfil = self.jogo.perfil.nome
+        self.progresso = dict(estado.PROGRESSO_CARREGANDO)
+
+        def pronto(prog) -> None:
+            if pedido == self._pedido_progresso:
+                self.progresso = estado.estado_progresso(prog, perfil)
+
+        def falhou(erro: BaseException) -> None:
+            if pedido == self._pedido_progresso:
+                self.progresso = {
+                    "carregando": False,
+                    "erro": f"Não deu para ler o progresso: {erro}",
+                }
+
+        self.jogo.tarefas.enviar(lambda: dados_do_progresso(memoria), pronto, falhou)
+
+    def _fechar_progresso(self, msg: dict[str, Any] | None = None) -> None:
+        self.progresso = None
+        self._pedido_progresso += 1  # um pedido que ainda não voltou fica sem efeito
+
     _INICIAL: dict[str, Callable[[Servidor, dict[str, Any]], None]] = {
         "escolher": _escolher,
         "criar_perfil": _criar_perfil,
         "jogar": _jogar,
+        "ver_progresso": _ver_progresso,
+        "fechar_progresso": _fechar_progresso,
     }
     _PARTIDA: dict[str, Callable[[Servidor, dict[str, Any]], None]] = {
         "clicar": _clicar,
@@ -218,4 +263,6 @@ class Servidor:
         "resumo": lambda s, m: s._c().pedir_resumo(),
         "lichess": _lichess,
         "nova_partida": _nova_partida,
+        "ver_progresso": _ver_progresso,
+        "fechar_progresso": _fechar_progresso,
     }

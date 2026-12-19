@@ -8,7 +8,8 @@ extends Node
 ## Ações: uma casa ("e2") é um clique pelo raio da câmera; dica, explicar, desfazer,
 ## virar, som e encerrar são os botões do painel; dama, torre, bispo e cavalo, os da
 ## promoção; sim e nao, os do aviso; resumo e nova, os da tela de fim; jogar e
-## perfil=NOME, os da tela inicial.
+## perfil=NOME, os da tela inicial; progresso e fechar_progresso abrem e fecham o
+## progresso da IA (pela tela inicial ou pela de fim).
 
 ## Pausa depois de cada ação, para o servidor responder.
 const PAUSA_S := 0.5
@@ -74,9 +75,12 @@ static func _acoes(texto: String) -> Array[String]:
 
 ## Se ainda é preciso esperar antes da próxima ação: nenhum estado chegou, a IA pensa ou
 ## é a vez dela, o lance do jogador está sendo conferido (modo iniciante), ou a análise e
-## o resumo do fim ainda não chegaram.
+## o resumo do fim ainda não chegaram, ou o progresso ainda está sendo lido.
 static func ocupado(estado: Dictionary) -> bool:
 	if estado.is_empty():
+		return true
+	var prog = estado.get("progresso")
+	if prog is Dictionary and prog.get("carregando"):
 		return true
 	if estado.get("tela") != "partida" or not estado.get("partida") is Dictionary:
 		return false
@@ -135,6 +139,13 @@ func fazer(acao: String) -> bool:
 			return _apertar(principal.tela_fim.nova, acao)
 		"jogar":
 			return _apertar(principal.tela_inicial.jogar, acao)
+		"progresso":
+			var tela: Control = principal.tela_inicial
+			if not tela.visible:
+				tela = principal.tela_fim
+			return _apertar(tela.progresso, acao)
+		"fechar_progresso":
+			return _apertar(principal.tela_progresso.fechar, acao)
 	if e_casa(acao):
 		return _clicar_na_casa(acao)
 	print("[captura] ação desconhecida: %s" % acao)

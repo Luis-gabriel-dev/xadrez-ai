@@ -16,6 +16,7 @@ var nivel: LinhaOpcoes
 var iniciante: LinhaOpcoes
 var campo_perfil: LineEdit
 var erro: Label
+var progresso: Button
 var jogar: Button
 
 
@@ -112,6 +113,12 @@ func _init() -> void:
 	ajuda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ajuda.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rodape.add_child(ajuda)
+	progresso = Tema.botao("Progresso da IA", "normal", "chart-column")
+	progresso.name = "Progresso"
+	progresso.custom_minimum_size.y = 52
+	progresso.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	progresso.pressed.connect(func(): comando.emit("ver_progresso", {}))
+	rodape.add_child(progresso)
 	jogar = Tema.botao("Jogar", "destaque", "play")
 	jogar.name = "Jogar"
 	jogar.custom_minimum_size = Vector2(200, 52)

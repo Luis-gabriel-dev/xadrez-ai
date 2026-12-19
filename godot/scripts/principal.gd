@@ -25,6 +25,7 @@ var balao := Balao.new()
 var dialogos := Dialogos.new()
 var tela_inicial := TelaInicial.new()
 var tela_fim := TelaFim.new()
+var tela_progresso := TelaProgresso.new()
 
 ## O último estado recebido, inteiro.
 var estado: Dictionary = {}
@@ -66,7 +67,7 @@ func _montar_interface() -> void:
 	# A raiz não pega o mouse: o clique fora dos painéis vai para o tabuleiro.
 	interface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(interface)
-	for parte in [balao, dialogos, painel, tela_fim, tela_inicial]:
+	for parte in [balao, dialogos, painel, tela_fim, tela_inicial, tela_progresso]:
 		interface.add_child(parte)
 		parte.visible = false
 		if parte.has_signal("comando"):
@@ -144,6 +145,10 @@ func _ao_receber(novo: Dictionary) -> void:
 		sons.tocar(nomes_sons)
 	else:
 		_mostrar_partida(p, nomes_sons)
+	var prog = novo.get("progresso")
+	tela_progresso.visible = prog is Dictionary
+	if prog is Dictionary:
+		tela_progresso.mostrar(prog)
 
 
 func _mostrar_partida(p: Dictionary, nomes_sons: Array) -> void:
@@ -201,10 +206,12 @@ func _unhandled_input(evento: InputEvent) -> void:
 	elif evento is InputEventKey and evento.pressed and not evento.echo:
 		match evento.keycode:
 			KEY_ENTER, KEY_KP_ENTER:
-				if estado.get("tela") == "inicial":
+				if estado.get("tela") == "inicial" and not tela_progresso.visible:
 					conexao.enviar("jogar")
 			KEY_ESCAPE:
-				if not partida().is_empty():
+				if tela_progresso.visible:
+					conexao.enviar("fechar_progresso")
+				elif not partida().is_empty():
 					clicar("")
 			KEY_V:
 				camera.virar()

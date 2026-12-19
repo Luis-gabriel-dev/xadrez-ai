@@ -246,3 +246,99 @@ def test_mensagens_numeradas_pela_posicao_na_partida(criar):
     assert len(mensagens) == 20
     assert [m["n"] for m in mensagens] == list(range(5, 25))
     assert mensagens[-1] == {"n": 24, "texto": "A dica é do modo iniciante.", "tipo": "info"}
+
+
+def _partida_analisada(mem: Memoria, *, graves: int, lances: int = 40, modo: str = "aprende"):
+    pid = mem.registrar_partida(
+        pgn="*", resultado="0-1", nivel=1, modo=modo, cor_ia=chess.BLACK, data="2026-12-10"
+    )
+    mem.registrar_estatisticas(
+        pid, lances_ia=lances, erros_graves=graves, erros_graves_repetidos=0, perda_media_cp=50.0
+    )
+    return pid
+
+
+def test_progresso_na_tela_inicial(criar):
+    s = criar()
+    mem = s.jogo.sessao.memoria
+    for graves in (4, 4, 2, 0):
+        ultima = _partida_analisada(mem, graves=graves)
+    _partida_analisada(mem, graves=1, modo="fixo")
+    mem.registrar_progressao(nivel=2, ajustes={}, motivo="Subiu.", partida_id=ultima)
+    mem.registrar_licao(tipo="peca_pendurada", texto="Eu deixo peças soltas.", erro_ids=[])
+    mem.registrar_licao(tipo="mate_perdido", texto="Eu perco mates.", erro_ids=[])
+    assert ler(s)["progresso"] is None
+
+    s.comando({"comando": "ver_progresso"})
+    assert ler(s)["progresso"] == {"carregando": True, "erro": None}
+    s.jogo.tarefas.esperar()
+    s.atualizar()  # na tela inicial, o laço também traz o que a thread de trabalho leu
+    prog = ler(s)["progresso"]
+    assert prog["carregando"] is False and prog["erro"] is None
+    assert prog["perfil"] == s.jogo.perfil.nome and prog["total_partidas"] == 5
+    assert [p["por_100"] for p in prog["partidas"]] == [10.0, 10.0, 5.0, 0.0, 2.5]
+    assert prog["partidas"][0] == {
+        "id": 1,
+        "data": "2026-12-10",
+        "nivel": 1,
+        "aprende": True,
+        "resultado": "0-1",
+        "lances_ia": 40,
+        "erros_graves": 4,
+        "repetidos": 0,
+        "por_100": 10.0,
+    }
+    assert prog["partidas"][-1]["aprende"] is False
+    assert prog["tendencia"] == {"antes": 10.0, "depois": 2.5, "frase": "a IA está errando menos"}
+    assert prog["nivel_atual"] == 2 and prog["nome_nivel"] == "Casual"
+    assert prog["mudancas"] == [
+        {"data": prog["mudancas"][0]["data"], "nivel": 2, "motivo": "Subiu."}
+    ]
+    assert prog["total_licoes"] == 2
+    assert [li["texto"] for li in prog["licoes"]] == ["Eu perco mates.", "Eu deixo peças soltas."]
+    assert prog["licoes"][1]["tipo"] == "peça pendurada"
+
+    enviar(s, "fechar_progresso")
+    assert ler(s)["progresso"] is None
+
+
+def test_progresso_mostra_so_as_ultimas_partidas(criar):
+    s = criar()
+    for i in range(35):
+        _partida_analisada(s.jogo.sessao.memoria, graves=i % 3)
+    enviar(s, "ver_progresso")
+    prog = ler(s)["progresso"]
+    assert prog["total_partidas"] == 35
+    assert [p["id"] for p in prog["partidas"]] == list(range(6, 36))
+
+
+def test_progresso_fechado_antes_de_chegar_fica_fechado(criar):
+    s = criar()
+    s.comando({"comando": "ver_progresso"})
+    s.comando({"comando": "fechar_progresso"})
+    s.jogo.tarefas.esperar()
+    s.atualizar()
+    assert ler(s)["progresso"] is None
+
+
+def test_progresso_na_partida_so_depois_do_fim(criar):
+    s = criar("e7e5")
+    enviar(s, "jogar")
+    with pytest.raises(ErroDeComando, match="depois do fim"):
+        s.comando({"comando": "ver_progresso"})
+    enviar(s, "clicar", casa="e2")
+    enviar(s, "clicar", casa="e4")
+    enviar(s, "encerrar")
+    enviar(s, "ver_progresso")
+    e = ler(s)
+    assert e["partida"]["fim"]["analise"].startswith("Análise da IA")
+    prog = e["progresso"]
+    assert prog["total_partidas"] == 1  # a partida que acabou já entra
+    assert prog["partidas"][0]["lances_ia"] == 1
+
+    enviar(s, "nova_partida")
+    e = ler(s)
+    assert e["tela"] == "inicial" and e["progresso"] is None
+    enviar(s, "ver_progresso")
+    enviar(s, "jogar")
+    assert ler(s)["progresso"] is None

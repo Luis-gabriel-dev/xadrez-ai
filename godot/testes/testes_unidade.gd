@@ -370,6 +370,11 @@ func _testar_interface() -> void:
 	conferir(Captura.ocupado(em_jogo), "a análise do fim, espera")
 	em_jogo["partida"]["fim"] = {"analisando": false, "preparando_resumo": false}
 	conferir(not Captura.ocupado(em_jogo), "fim com a análise pronta, livre")
+	em_jogo["progresso"] = {"carregando": true, "erro": null}
+	conferir(Captura.ocupado(em_jogo), "o progresso sendo lido, espera")
+	conferir(Captura.ocupado({"tela": "inicial", "partida": null, "progresso": {"carregando": true}}), "o progresso sendo lido na tela inicial, espera")
+	em_jogo["progresso"] = {"carregando": false, "erro": null}
+	conferir(not Captura.ocupado(em_jogo), "o progresso na tela, livre")
 
 	# Promoção e aviso
 	var dialogos := Dialogos.new()
@@ -431,10 +436,11 @@ func _testar_interface() -> void:
 	tela._criar_perfil()
 	tela.campo_perfil.text = "Zeca"
 	tela._criar_perfil()
+	tela.progresso.pressed.emit()
 	tela.jogar.pressed.emit()
 	conferir(comandos == [
 		["escolher", {"nivel": 1}], ["escolher", {"relogio": "10+5"}], ["escolher", {"cor": "pretas"}],
-		["criar_perfil", {"nome": "Zeca"}], ["jogar", {}],
+		["criar_perfil", {"nome": "Zeca"}], ["ver_progresso", {}], ["jogar", {}],
 	], "comandos da tela inicial: %s" % [comandos])
 	conferir(comandos[0][1]["nivel"] is int, "o nível vai como inteiro")
 	inicial["erro"] = "Nome inválido."
@@ -451,6 +457,9 @@ func _testar_interface() -> void:
 	})
 	conferir(fim.titulo.text == "Xeque-mate: você venceu." and fim.analise.text == "2 erros da IA.", "fim e análise")
 	conferir(not fim.botao_resumo.disabled and fim.botao_lichess.visible, "botões do fim")
+	conferir(not fim.progresso.disabled, "progresso depois da análise")
+	fim.mostrar({"descricao": "x", "analisando": true})
+	conferir(fim.progresso.disabled, "sem progresso durante a análise")
 	fim.mostrar({"descricao": "x", "preparando_resumo": true, "pode_abrir_lichess": false})
 	conferir(fim.resumo.text == "Preparando o resumo..." and fim.botao_resumo.disabled, "preparando o resumo")
 	conferir(not fim.botao_lichess.visible, "sem lances, sem Lichess")
@@ -464,11 +473,14 @@ func _testar_interface() -> void:
 	fim.botao_lichess.pressed.emit()
 	fim.nova.pressed.emit()
 	fim.sair.pressed.emit()
-	conferir(comandos.map(func(c): return c[0]) == ["resumo", "lichess", "nova_partida", "sair"], "comandos do fim")
+	fim.progresso.pressed.emit()
+	conferir(comandos.map(func(c): return c[0]) == ["resumo", "lichess", "nova_partida", "sair", "ver_progresso"], "comandos do fim")
 	conferir(fim.botao_lichess.text == "Aberto no navegador", "Lichess aberto")
 	fim.limpar()
 	conferir(fim.botao_lichess.text == "Abrir no Lichess", "Lichess volta numa partida nova")
 	fim.free()
+
+	_testar_progresso()
 
 	# Sons: os seis .wav de assets/sons, gerados pelo Python.
 	var sons := Sons.new()
@@ -484,3 +496,84 @@ func _testar_interface() -> void:
 	conferir(opcoes == {"ligado": true, "volume": 1.0}, "volume limitado a 1")
 	conferir(Sons.opcoes_dos_argumentos(PackedStringArray([]))["volume"] == 1.0, "sem argumento, volume cheio")
 	sons.free()
+
+
+func _partida_do_grafico(id: int, por_100: float, extra := {}) -> Dictionary:
+	return {
+		"id": id, "data": "2026-12-10", "nivel": 2, "aprende": true, "resultado": "0-1",
+		"lances_ia": 40, "erros_graves": int(por_100 * 0.4), "repetidos": 0, "por_100": por_100,
+	}.merged(extra, true)
+
+
+func _testar_progresso() -> void:
+	# O eixo do gráfico: números redondos que cobrem a maior coluna.
+	conferir(GraficoProgresso.passo_limpo(0.9) == 1.0 and GraficoProgresso.passo_limpo(1.5) == 2.0, "passo 1 e 2")
+	conferir(GraficoProgresso.passo_limpo(2.2) == 2.5 and GraficoProgresso.passo_limpo(3.4) == 5.0, "passo 2,5 e 5")
+	conferir(GraficoProgresso.passo_limpo(7.0) == 10.0 and GraficoProgresso.passo_limpo(0.0) == 1.0, "passo 10 e sem dado")
+	conferir(GraficoProgresso.marcas(10.0) == [0.0, 5.0, 10.0], "marcas até 10: %s" % [GraficoProgresso.marcas(10.0)])
+	conferir(GraficoProgresso.marcas(7.3) == [0.0, 2.5, 5.0, 7.5], "marcas até 7,3: %s" % [GraficoProgresso.marcas(7.3)])
+	conferir(GraficoProgresso.marcas(0.0) == [0.0, 1.0], "sem erros graves, o eixo vai até 1")
+	conferir(GraficoProgresso.numero(2.5) == "2,5" and GraficoProgresso.numero(10.0) == "10", "números com vírgula")
+	conferir(GraficoProgresso.data_curta("2026-12-10") == "10/12", "data curta")
+	conferir(GraficoProgresso.altura(5.0, 10.0, 200.0) == 100.0, "metade da escala, metade da altura")
+	conferir(GraficoProgresso.altura(0.01, 10.0, 200.0) == 2.0, "um erro grave nunca some")
+	conferir(GraficoProgresso.altura(0.0, 10.0, 200.0) == 0.0, "sem erro grave, sem coluna")
+	var a := Rect2(36, 22, 600, 160)
+	conferir(GraficoProgresso.largura_da_coluna(5, a) == GraficoProgresso.LARGURA_MAXIMA, "poucas partidas: a coluna não engorda")
+	conferir(GraficoProgresso.largura_da_coluna(30, a) == 18.0, "30 partidas: a faixa menos o vão")
+	conferir(GraficoProgresso.faixa(2, 30, a).position.x == 76.0, "faixa da terceira partida")
+	var dica := GraficoProgresso.linhas_da_dica(_partida_do_grafico(12, 2.5, {"erros_graves": 1, "aprende": false, "repetidos": 1}))
+	conferir(dica == PackedStringArray([
+		"2,5 por 100 lances", "1 erro grave em 40 lances da IA", "Partida 12 · 10/12 · Nível fixo 2",
+		"1 repetido(s) da memória",
+	]), "a dica: o número primeiro: %s" % [dica])
+
+	var g := GraficoProgresso.new()
+	g.size = Vector2(636, 206)
+	g.mostrar([_partida_do_grafico(1, 10.0), _partida_do_grafico(2, 0.0), _partida_do_grafico(3, 2.5)])
+	conferir(g.rotuladas() == [2, 0], "números escritos: a última e a mais alta")
+	conferir(g.indice_em(Vector2(40, 100)) == 0 and g.indice_em(Vector2(635, 100)) == 2, "a faixa inteira acerta a partida")
+	conferir(g.indice_em(Vector2(10, 100)) == -1, "fora das colunas, nada")
+	g._apontar(1)
+	conferir(g.sob_mouse == 1, "a coluna sob o mouse")
+	g.mostrar([_partida_do_grafico(1, 0.0)])
+	conferir(g.sob_mouse == -1 and g.rotuladas() == [0], "partidas novas limpam o mouse")
+	g.free()
+
+	# A tela
+	var tela := TelaProgresso.new()
+	var comandos := _gravar(tela)
+	tela.mostrar({"carregando": true, "erro": null})
+	conferir(tela.aviso.visible and tela.aviso.text == "Lendo o progresso..." and not tela.conteudo.visible, "lendo")
+	tela.mostrar({"carregando": false, "erro": "Não deu para ler o progresso: x"})
+	conferir(tela.aviso.text.begins_with("Não deu") and not tela.conteudo.visible, "erro ao ler")
+	var prog := {
+		"carregando": false, "erro": null, "perfil": "Ana", "total_partidas": 35,
+		"partidas": [_partida_do_grafico(34, 10.0), _partida_do_grafico(35, 2.5)],
+		"tendencia": {"antes": 10.0, "depois": 2.5, "frase": "a IA está errando menos"},
+		"nivel_atual": 2, "nome_nivel": "Casual", "erros_guardados": 17,
+		"mudancas": [{"data": "2026-12-11", "nivel": 2, "motivo": "Subiu."}],
+		"total_licoes": 31,
+		"licoes": [{"data": "2026-12-12", "tipo": "peça pendurada", "texto": "Eu deixo peças soltas."}],
+	}
+	tela.mostrar(prog)
+	conferir(tela.conteudo.visible and not tela.aviso.visible, "com dados, o conteúdo")
+	conferir(tela.perfil.text == "Ana" and tela.nivel.text == "Nível 2" and tela.nome_nivel.text == "Casual", "perfil e nível")
+	conferir(tela.tendencia.text == "10 → 2,5" and tela.frase.text == "A IA está errando menos", "tendência: %s" % tela.tendencia.text)
+	conferir(tela.guardados.text == "17", "erros guardados")
+	conferir(tela.subtitulo.text.ends_with("(as últimas 2 de 35)"), "subtítulo: %s" % tela.subtitulo.text)
+	conferir(tela.grafico.visible and tela.grafico.partidas.size() == 2 and not tela.vazio.visible, "o gráfico")
+	conferir(tela.titulo_licoes.text == "Lições aprendidas (31)", "total de lições")
+	var linha_mudanca := tela.mudancas.get_child(0).get_child(0) as Label
+	var texto_licao := tela.licoes.get_child(0).get_child(1) as Label
+	conferir(linha_mudanca.text == "11/12/2026 · nível 2", "a mudança: %s" % linha_mudanca.text)
+	conferir(texto_licao.text == "“Eu deixo peças soltas.”", "a lição: %s" % texto_licao.text)
+	prog.merge({"partidas": [], "total_partidas": 0, "tendencia": null, "mudancas": [], "licoes": [], "total_licoes": 0}, true)
+	tela.mostrar(prog)
+	conferir(not tela.grafico.visible and tela.vazio.visible and tela.vazio.text == TelaProgresso.SEM_PARTIDAS, "sem partidas")
+	conferir(tela.tendencia.text == "—" and tela.titulo_licoes.text == "Lições aprendidas", "sem tendência e sem lições")
+	conferir((tela.mudancas.get_child(0) as Label).text == TelaProgresso.SEM_MUDANCAS, "sem mudanças")
+	conferir(tela.mudancas.get_child_count() == 1, "os itens antigos saem")
+	tela.fechar.pressed.emit()
+	conferir(comandos == [["fechar_progresso", {}]], "Fechar: %s" % [comandos])
+	tela.free()

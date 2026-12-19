@@ -14,6 +14,7 @@ var cartao_analise: PanelContainer
 var cartao_resumo: PanelContainer
 var botao_resumo: Button
 var botao_lichess: Button
+var progresso: Button
 var nova: Button
 var sair: Button
 
@@ -75,6 +76,9 @@ func _init() -> void:
 	botao_lichess = Tema.botao("Abrir no Lichess", "normal", "book-open")
 	botao_lichess.name = "Lichess"
 	botao_lichess.pressed.connect(_abrir_lichess)
+	progresso = Tema.botao("Progresso da IA", "normal", "chart-column")
+	progresso.name = "Progresso"
+	progresso.pressed.connect(func(): comando.emit("ver_progresso", {}))
 	sair = Tema.botao("Sair", "normal", "log-out")
 	sair.name = "Sair"
 	sair.pressed.connect(func(): comando.emit("sair", {}))
@@ -82,7 +86,7 @@ func _init() -> void:
 	nova.name = "NovaPartida"
 	nova.add_theme_font_override("font", Tema.fonte(600))
 	nova.pressed.connect(func(): comando.emit("nova_partida", {}))
-	for b in [botao_resumo, botao_lichess, sair, nova]:
+	for b in [botao_resumo, botao_lichess, progresso, sair, nova]:
 		b.custom_minimum_size.y = 44
 		linha.add_child(b)
 
@@ -114,6 +118,8 @@ func mostrar(fim: Dictionary) -> void:
 	titulo.text = fim.get("descricao", "Partida encerrada.")
 	analise.text = fim.get("analise", "")
 	botao_resumo.disabled = not fim.get("pode_pedir_resumo", false)
+	# Só depois da análise: o gráfico já traz a partida que acabou.
+	progresso.disabled = fim.get("analisando", false)
 	botao_lichess.visible = fim.get("pode_abrir_lichess", false)
 	var linhas = fim.get("resumo")
 	if fim.get("preparando_resumo"):

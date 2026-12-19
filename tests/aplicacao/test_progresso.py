@@ -4,6 +4,7 @@ import pytest
 from xadrez3d.aplicacao.progresso import (
     PontoProgresso,
     dados_do_progresso,
+    frase_da_tendencia,
     grafico_barras,
     linhas_progresso,
 )
@@ -105,3 +106,15 @@ def test_main_progresso(tmp_path, monkeypatch, capsys):
     modulo_jogo.main(["--progresso", "--ascii"])
     saida = capsys.readouterr().out
     assert "Erros graves da IA por 100 lances dela" in saida and "#" * 30 in saida
+
+
+@pytest.mark.parametrize(
+    "antes,depois,frase",
+    [
+        (4.0, 2.0, "a IA está errando menos"),
+        (2.0, 4.0, "a IA está errando mais (talvez os níveis jogados tenham mudado)"),
+        (3.0, 3.0, "sem mudança"),
+    ],
+)
+def test_frase_da_tendencia(antes, depois, frase):
+    assert frase_da_tendencia(antes, depois) == frase

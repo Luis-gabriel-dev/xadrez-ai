@@ -94,6 +94,15 @@ def dados_do_progresso(memoria: Memoria) -> Progresso:
     )
 
 
+def frase_da_tendencia(antes: float, depois: float) -> str:
+    """O que a tendência quer dizer, em palavras."""
+    if depois < antes:
+        return "a IA está errando menos"
+    if depois > antes:
+        return "a IA está errando mais (talvez os níveis jogados tenham mudado)"
+    return "sem mudança"
+
+
 def _numero(valor: float) -> str:
     return f"{valor:.1f}".replace(".", ",")
 
@@ -139,15 +148,9 @@ def linhas_progresso(memoria: Memoria, *, ultimas: int = 30, ascii: bool = False
     tendencia = prog.tendencia()
     if tendencia is not None:
         antes, depois = tendencia
-        if depois < antes:
-            frase = "a IA está errando menos"
-        elif depois > antes:
-            frase = "a IA está errando mais (talvez os níveis jogados tenham mudado)"
-        else:
-            frase = "sem mudança"
         linhas.append(
             f"Tendência: {_numero(antes)} na primeira metade das partidas, "
-            f"{_numero(depois)} na segunda; {frase}."
+            f"{_numero(depois)} na segunda; {frase_da_tendencia(antes, depois)}."
         )
 
     linhas.append("")

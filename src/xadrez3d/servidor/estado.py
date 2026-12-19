@@ -15,11 +15,22 @@ from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.controlador import Controlador
 from xadrez3d.aplicacao.jogo import OPCOES_RELOGIO, Escolhas, opcoes_de_nivel
 from xadrez3d.aplicacao.movimentos import movimentos_do_lance
+from xadrez3d.aplicacao.progresso import Progresso, frase_da_tendencia
+from xadrez3d.aplicacao.sessao import NOMES_TIPOS
 from xadrez3d.config import Config
 from xadrez3d.core.relogio import formatar
+from xadrez3d.engine import aprendizado
+from xadrez3d.engine.niveis import NOMES_NIVEIS
 
 MENSAGENS = 20
 """Quantas falas do balão vão no estado (as mais novas)."""
+
+PARTIDAS_NO_GRAFICO = 30
+"""Quantas partidas o gráfico do progresso mostra (as mais novas)."""
+MUDANCAS_MOSTRADAS = 20
+LICOES_MOSTRADAS = 30
+
+PROGRESSO_CARREGANDO: dict[str, Any] = {"carregando": True, "erro": None}
 
 NOME_PECA = {
     chess.QUEEN: "dama",
@@ -136,4 +147,55 @@ def estado_partida(c: Controlador) -> dict[str, Any]:
         "opcoes_promocao": list(NOME_PECA.values()),
         "aviso": c.confirmacao[1] if c.confirmacao else None,
         "fim": _fim(c),
+    }
+
+
+def estado_progresso(prog: Progresso, perfil: str) -> dict[str, Any]:
+    """A tela de progresso da IA: as partidas do gráfico (das mais velhas às mais novas),
+    a tendência, o nível da IA que aprende, as mudanças e as lições (as mais novas antes)."""
+    tendencia = prog.tendencia()
+    return {
+        "carregando": False,
+        "erro": None,
+        "perfil": perfil,
+        "total_partidas": len(prog.pontos),
+        "partidas": [
+            {
+                "id": p.partida_id,
+                "data": p.data[:10],
+                "nivel": p.nivel,
+                "aprende": p.modo == aprendizado.MODO,
+                "resultado": p.resultado,
+                "lances_ia": p.lances_ia,
+                "erros_graves": p.erros_graves,
+                "repetidos": p.erros_graves_repetidos,
+                "por_100": round(p.por_100, 2),
+            }
+            for p in prog.pontos[-PARTIDAS_NO_GRAFICO:]
+        ],
+        "tendencia": (
+            None
+            if tendencia is None
+            else {
+                "antes": round(tendencia[0], 2),
+                "depois": round(tendencia[1], 2),
+                "frase": frase_da_tendencia(*tendencia),
+            }
+        ),
+        "nivel_atual": prog.nivel_atual,
+        "nome_nivel": NOMES_NIVEIS[prog.nivel_atual],
+        "erros_guardados": prog.erros_guardados,
+        "mudancas": [
+            {"data": m.data[:10], "nivel": m.nivel, "motivo": m.motivo}
+            for m in reversed(prog.mudancas[-MUDANCAS_MOSTRADAS:])
+        ],
+        "total_licoes": len(prog.licoes),
+        "licoes": [
+            {
+                "data": licao.criada_em[:10],
+                "tipo": NOMES_TIPOS.get(licao.tipo, licao.tipo),
+                "texto": licao.texto,
+            }
+            for licao in reversed(prog.licoes[-LICOES_MOSTRADAS:])
+        ],
     }
