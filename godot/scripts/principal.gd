@@ -26,6 +26,9 @@ var dialogos := Dialogos.new()
 var tela_inicial := TelaInicial.new()
 var tela_fim := TelaFim.new()
 var tela_progresso := TelaProgresso.new()
+var relogios := RelogiosTabuleiro.new()
+## Esconde e mostra o painel (também a tecla P).
+var botao_painel := Button.new()
 
 ## O último estado recebido, inteiro.
 var estado: Dictionary = {}
@@ -67,11 +70,25 @@ func _montar_interface() -> void:
 	# A raiz não pega o mouse: o clique fora dos painéis vai para o tabuleiro.
 	interface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(interface)
-	for parte in [balao, dialogos, painel, tela_fim, tela_inicial, tela_progresso]:
+	for parte in [relogios, balao, dialogos, painel, botao_painel, tela_fim, tela_inicial, tela_progresso]:
 		interface.add_child(parte)
 		parte.visible = false
 		if parte.has_signal("comando"):
 			parte.comando.connect(_comando)
+	relogios.camera = camera.camera
+	botao_painel.name = "BotaoPainel"
+	botao_painel.focus_mode = Control.FOCUS_NONE
+	botao_painel.custom_minimum_size = Vector2(44, 44)
+	botao_painel.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Tema.pintar_botao(botao_painel, "normal")
+	for estado in ["normal", "hover", "pressed"]:
+		var s := botao_painel.get_theme_stylebox(estado) as StyleBoxFlat
+		s.content_margin_left = 0
+		s.content_margin_right = 0
+	Tema.animar_clique(botao_painel)
+	botao_painel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	botao_painel.pressed.connect(alternar_painel)
+	_acertar_painel(false)
 	painel.virar.connect(camera.virar)
 	painel.alternar_som.connect(func(): painel.mostrar_som(sons.alternar()))
 	painel.mostrar_som(sons.ligado)
@@ -167,14 +184,20 @@ func _mostrar_partida(p: Dictionary, nomes_sons: Array) -> void:
 	if p["cor_jogador"] != _cor_da_camera:
 		camera.olhar_de(p["cor_jogador"], _cor_da_camera == "")
 		_cor_da_camera = p["cor_jogador"]
-	camera.deslocamento_px = (Painel.LARGURA + Painel.MARGEM) / 2.0
+	var fim = p.get("fim")
+	# No fim o painel volta: a tela de fim conta com ele ao lado.
+	if fim is Dictionary and painel.escondido:
+		painel.esconder(false)
 	tela_inicial.visible = false
 	painel.visible = true
 	painel.mostrar(p)
+	botao_painel.visible = not fim is Dictionary
+	_acertar_painel(true)
+	relogios.mostrar(p)
+	camera.subida_px = RelogiosTabuleiro.SUBIDA_DO_TABULEIRO if relogios.visible else 0.0
 	balao.mostrar(p.get("mensagens", []))
 	dialogos.visible = true
 	dialogos.mostrar(p)
-	var fim = p.get("fim")
 	tela_fim.visible = fim is Dictionary
 	if fim is Dictionary:
 		tela_fim.mostrar(fim)
@@ -186,12 +209,47 @@ func _mostrar_inicial(inicial: Dictionary) -> void:
 	animacoes.sincronizar_ja(Xadrez.FEN_INICIAL)
 	tabuleiro.mostrar({})
 	camera.deslocamento_px = 0.0
-	for parte in [painel, dialogos, tela_fim]:
+	camera.subida_px = 0.0
+	for parte in [painel, dialogos, tela_fim, relogios, botao_painel]:
 		parte.visible = false
 	balao.limpar()
 	tela_fim.limpar()
 	tela_inicial.visible = true
 	tela_inicial.mostrar(inicial)
+
+
+## Esconde o painel da direita, ou o traz de volta.
+func alternar_painel() -> void:
+	painel.esconder(not painel.escondido)
+	_acertar_painel(true)
+
+
+## O que depende do painel aparecer: o botão (ao lado dele ou no canto), a câmera, os
+## diálogos e os relógios.
+func _acertar_painel(animar: bool) -> void:
+	var ocupado := painel.ocupado()
+	var direita := -(ocupado + 8.0) if ocupado > 0.0 else -float(Painel.MARGEM)
+	botao_painel.icon = Tema.icone("panel-right-open" if painel.escondido else "panel-right-close", 20)
+	botao_painel.tooltip_text = "Mostrar o painel (P)" if painel.escondido else "Esconder o painel (P)"
+	if animar and botao_painel.is_inside_tree() and not is_equal_approx(botao_painel.offset_right, direita):
+		var t := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		t.tween_property(botao_painel, "offset_left", direita - 44.0, 0.25)
+		t.tween_property(botao_painel, "offset_right", direita, 0.25)
+	elif not animar:
+		botao_painel.offset_left = direita - 44.0
+		botao_painel.offset_right = direita
+	botao_painel.offset_top = Painel.MARGEM
+	botao_painel.offset_bottom = Painel.MARGEM + 44.0
+	if not partida().is_empty():
+		camera.deslocamento_px = ocupado / 2.0
+	dialogos.offset_right = -ocupado
+	relogios.ocupado_a_direita = ocupado
+
+
+func _process(_delta: float) -> void:
+	# O balão desvia do seu relógio (afina ao lado dele ou sobe acima dele).
+	var encaixe := Balao.encaixe(relogios.retangulo_do_seu(), interface.get_viewport_rect().size.y)
+	balao.encaixar(encaixe.x, encaixe.y)
 
 
 func _ao_cair() -> void:
@@ -215,3 +273,6 @@ func _unhandled_input(evento: InputEvent) -> void:
 					clicar("")
 			KEY_V:
 				camera.virar()
+			KEY_P:
+				if botao_painel.visible:
+					alternar_painel()

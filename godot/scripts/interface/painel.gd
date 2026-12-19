@@ -24,6 +24,9 @@ var lances: ListaLances
 var selecao: Label
 var botoes := {}  # nome -> Button
 
+## Fora da tela, pelo botão de esconder (ou a tecla P).
+var escondido := false
+var _deslize: Tween
 var _situacao := ""
 var _pensando := false
 var _tempo := 0.0
@@ -94,17 +97,9 @@ func mostrar(p: Dictionary) -> void:
 	var fim = p.get("fim")
 	_pensando = bool(p.get("pensando")) and fim == null
 	situacao.text = texto_da_situacao(_situacao, _pensando, _tempo)
-	var r = p.get("relogios")
-	var tem_relogio := r is Dictionary
-	cartao_ia.mostrar(
-		"IA", CartaoJogador.detalhe_da_ia(str(p.get("ia", ""))),
-		r["ia"] if tem_relogio else null, _pensando, _pensando,
-	)
+	cartao_ia.mostrar("IA", CartaoJogador.detalhe_da_ia(str(p.get("ia", ""))), _pensando, _pensando)
 	var cor := str(p.get("cor_jogador", ""))
-	cartao_jogador.mostrar(
-		"Você", cor.capitalize(), r["jogador"] if tem_relogio else null,
-		fim == null and not _pensando, false,
-	)
+	cartao_jogador.mostrar("Você", cor.capitalize(), fim == null and not _pensando, false)
 	# Quando a partida acaba, só Virar e Som continuam.
 	for nome in ["Dica", "Explicar", "Desfazer", "Encerrar"]:
 		botoes[nome].disabled = fim != null
@@ -117,6 +112,26 @@ func mostrar(p: Dictionary) -> void:
 	lances.mostrar(p.get("historico", []))
 	selecao.text = "\n".join(PackedStringArray(p.get("texto_selecao", [])))
 	selecao.visible = selecao.text != ""
+
+
+## Esconde o painel (desliza para a direita, para fora da tela) ou o traz de volta.
+func esconder(sim: bool, animar := true) -> void:
+	escondido = sim
+	var desvio := LARGURA + MARGEM * 2.0 if sim else 0.0
+	if _deslize != null:
+		_deslize.kill()
+	if animar and is_inside_tree():
+		_deslize = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_deslize.tween_property(self, "offset_left", -LARGURA - MARGEM + desvio, 0.25)
+		_deslize.tween_property(self, "offset_right", -MARGEM + desvio, 0.25)
+	else:
+		offset_left = -LARGURA - MARGEM + desvio
+		offset_right = -MARGEM + desvio
+
+
+## Quanto da direita da tela o painel ocupa agora (0 escondido).
+func ocupado() -> float:
+	return 0.0 if escondido else LARGURA + MARGEM
 
 
 func mostrar_som(ligado: bool) -> void:

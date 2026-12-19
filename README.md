@@ -71,6 +71,8 @@ xadrez-godot --nivel 2 --cor brancas --captura tela.png --cliques e2,e4,dica
 
 Na primeira vez ele prepara o projeto Godot (leva um minuto). Fechar a janela fecha tudo. O volume e o som desligado vêm de `[sons]`, como no `xadrez-3d`.
 
+O botão no alto, ao lado do painel da direita (ou a tecla P), esconde o painel e deixa o tabuleiro no meio da tela; ele volta sozinho no fim da partida. Com relógio, o tempo de cada um fica junto do tabuleiro: o da IA acima das peças dela e o seu embaixo da borda do seu lado.
+
 O botão **Progresso da IA**, na tela inicial e na tela de fim, mostra o mesmo que o `xadrez --progresso`, com um gráfico de verdade: os erros graves da IA por 100 lances em cada partida (com o mouse em cima da coluna, os detalhes da partida), a tendência, o nível da IA que aprende, as mudanças de nível e as lições.
 
 ### Aberturas e perfis

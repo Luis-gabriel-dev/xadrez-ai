@@ -1,15 +1,13 @@
 class_name CartaoJogador
 extends PanelContainer
-## Um jogador no painel (você ou a IA): ícone redondo, nome, detalhe e o relógio em
-## números grandes. Quem joga agora ganha a borda violeta; a IA pulsa enquanto pensa.
+## Um jogador no painel (você ou a IA): ícone redondo, nome e detalhe. Quem joga agora
+## ganha a borda violeta; a IA pulsa enquanto pensa. O relógio fica junto do tabuleiro
+## (RelogiosTabuleiro).
 
 const RAIO_AVATAR := 19.0
-## Abaixo disso o relógio fica vermelho.
-const SEGUNDOS_POUCOS := 30.0
 
 var nome: Label
 var detalhe: Label
-var relogio: Label
 var avatar: Control
 var ativo := false
 var pensando := false
@@ -38,37 +36,18 @@ func _init(nome_no: String, nome_icone: String) -> void:
 	detalhe = Tema.rotulo("", 13, Tema.TEXTO_FRACO)
 	textos.add_child(nome)
 	textos.add_child(detalhe)
-	relogio = Tema.rotulo("", 28, Tema.TEXTO, 300)
-	relogio.autowrap_mode = TextServer.AUTOWRAP_OFF
-	relogio.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	linha.add_child(relogio)
 	_pintar()
 
 
-## `segundos` é null sem relógio.
-func mostrar(texto_nome: String, texto_detalhe: String, segundos: Variant, ativo_: bool, pensando_: bool) -> void:
+func mostrar(texto_nome: String, texto_detalhe: String, ativo_: bool, pensando_: bool) -> void:
 	nome.text = texto_nome
 	detalhe.text = texto_detalhe
 	detalhe.visible = texto_detalhe != ""
-	relogio.visible = segundos != null
-	if segundos != null:
-		relogio.text = texto_do_relogio(float(segundos))
-		var poucos := float(segundos) < SEGUNDOS_POUCOS
-		relogio.add_theme_color_override("font_color", Tema.VERMELHO if poucos else (Tema.TEXTO if ativo_ else Tema.TEXTO_FRACO))
 	if ativo_ != ativo or pensando_ != pensando:
 		ativo = ativo_
 		pensando = pensando_
 		_tempo = 0.0
 		_pintar()
-
-
-## 605.3 → "10:05"; abaixo de 20 s mostra os décimos ("9.4").
-static func texto_do_relogio(segundos: float) -> String:
-	var s := maxf(segundos, 0.0)
-	if s < 20.0:
-		return "%.1f" % (floorf(s * 10.0) / 10.0)
-	var inteiro := int(s)
-	return "%d:%02d" % [floori(inteiro / 60.0), inteiro % 60]
 
 
 ## "IA nível 2 (Casual)" → "Nível 2 (Casual)"; "IA que aprende, ..." → "Que aprende, ...".

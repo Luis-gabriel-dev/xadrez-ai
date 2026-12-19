@@ -8,6 +8,8 @@ extends PanelContainer
 const MAXIMO := 3
 const LARGURA := 600
 const MARGEM := 12
+## Mais estreito que isso, o balão sobe em vez de afinar (o texto ficaria em tiras).
+const LARGURA_MINIMA := 300
 const RAIO_ICONE := 15.0
 ## Quanto tempo uma fala fica: o de ler o texto (letras por segundo), entre o mínimo e o máximo.
 const DURACAO_MINIMA := 7.0
@@ -43,6 +45,30 @@ func _init() -> void:
 	linhas.add_theme_constant_override("separation", 12)
 	add_child(linhas)
 	visible = false
+
+
+## A largura e quanto subir para não cobrir o seu relógio (`relogio`, vazio sem ele): com
+## espaço, o balão afina e fica ao lado; sem espaço, sobe e fica acima dele.
+static func encaixe(relogio: Rect2, altura_da_tela: float) -> Vector2:
+	if relogio.size == Vector2.ZERO:
+		return Vector2(LARGURA, 0.0)
+	var livre := relogio.position.x - 8.0 - MARGEM
+	if livre >= LARGURA:
+		return Vector2(LARGURA, 0.0)
+	if livre >= LARGURA_MINIMA:
+		return Vector2(livre, 0.0)
+	return Vector2(LARGURA, maxf(altura_da_tela - relogio.position.y + 8.0 - MARGEM, 0.0))
+
+
+## Põe o balão com a largura e a altura do `encaixe`.
+func encaixar(largura: float, subir: float) -> void:
+	var base := -MARGEM - subir
+	if is_equal_approx(largura, custom_minimum_size.x) and is_equal_approx(base, offset_bottom):
+		return
+	custom_minimum_size.x = largura
+	offset_right = offset_left + largura
+	offset_bottom = base
+	offset_top = base  # encolhe até a base; a caixa cresce para cima até caber o texto
 
 
 ## Quantos segundos uma fala com esse texto fica no balão.

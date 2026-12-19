@@ -18,11 +18,14 @@ var distancia := 14.0
 ## Quantos pixels o centro do tabuleiro anda para a esquerda, para não ficar embaixo do
 ## painel (metade da largura dele). Muda suave, como o resto.
 var deslocamento_px := 0.0
+## Quantos pixels o tabuleiro sobe na tela, para caber o seu relógio embaixo dele.
+var subida_px := 0.0
 
 var _azimute := azimute
 var _elevacao := elevacao
 var _distancia := distancia
 var _deslocamento_px := deslocamento_px
+var _subida_px := subida_px
 
 @onready var camera: Camera3D = $Camera3D
 
@@ -62,6 +65,7 @@ func _process(delta: float) -> void:
 	_elevacao = lerpf(_elevacao, elevacao, k)
 	_distancia = lerpf(_distancia, distancia, k)
 	_deslocamento_px = lerpf(_deslocamento_px, deslocamento_px, k)
+	_subida_px = lerpf(_subida_px, subida_px, k)
 	_aplicar()
 
 
@@ -70,6 +74,8 @@ func _aplicar() -> void:
 	camera.position = Vector3(0.0, 0.0, _distancia)
 	var altura := camera.get_viewport().get_visible_rect().size.y if camera.is_inside_tree() else 800.0
 	camera.h_offset = deslocamento_lateral(_deslocamento_px, _distancia, camera.fov, altura)
+	# A câmera desce para o tabuleiro subir (mesma conta, na vertical).
+	camera.v_offset = -deslocamento_lateral(_subida_px, _distancia, camera.fov, altura)
 
 
 ## O h_offset da câmera que leva o centro do tabuleiro `px` pixels para a esquerda: na

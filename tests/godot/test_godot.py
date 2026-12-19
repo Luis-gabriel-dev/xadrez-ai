@@ -149,12 +149,14 @@ def test_captura_joga_pelos_cliques_e_fecha(importado, tmp_path, capfd):
 
 def test_captura_abre_o_progresso_pelas_duas_telas(importado, tmp_path, capfd):
     """O progresso da IA pelos botões de verdade: aberto e fechado na tela inicial, e de
-    novo na tela de fim, já com a partida que acabou de ser analisada."""
+    novo na tela de fim, já com a partida que acabou de ser analisada. No meio, o painel
+    escondido: os cliques no tabuleiro (com a câmera centrada) continuam certos e, no fim,
+    o painel volta com o botão do progresso."""
     servidor = criar_servidor(tmp_path, "e7e5")
     godot = ConfigGodot(executavel=GODOT, projeto=PROJETO)
     cena = [
         f"--captura={(tmp_path / 'tela.png').as_posix()}",
-        "--cliques=progresso,fechar_progresso,jogar,e2,e4,encerrar,progresso",
+        "--cliques=progresso,fechar_progresso,jogar,painel,e2,e4,encerrar,progresso",
     ]
     try:
         asyncio.run(
@@ -174,6 +176,7 @@ def test_captura_abre_o_progresso_pelas_duas_telas(importado, tmp_path, capfd):
     saida = capfd.readouterr()
     texto = saida.out + saida.err
     assert "não está na tela" not in texto and "ação desconhecida" not in texto, texto
+    assert "o raio acertou" not in texto, texto
     assert progresso is not None and not progresso["carregando"], texto
     assert progresso["total_partidas"] == 1 and progresso["partidas"][0]["lances_ia"] == 1
     assert "SCRIPT ERROR" not in texto
