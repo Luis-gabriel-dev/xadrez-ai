@@ -20,6 +20,10 @@ var distancia := 14.0
 var deslocamento_px := 0.0
 ## Quantos pixels o tabuleiro sobe na tela, para caber o seu relógio embaixo dele.
 var subida_px := 0.0
+## As luzes da cena giram junto com a câmera em volta do tabuleiro (só no giro, não na
+## inclinação): o sol fica sempre do mesmo lado de quem olha, e o reflexo dele na pedra
+## polida nunca vem direto para a câmera, nem do lado das pretas.
+var luzes: Node3D
 
 var _azimute := azimute
 var _elevacao := elevacao
@@ -71,6 +75,8 @@ func _process(delta: float) -> void:
 
 func _aplicar() -> void:
 	rotation_degrees = Vector3(-_elevacao, _azimute, 0.0)
+	if luzes != null:
+		luzes.rotation_degrees = Vector3(0.0, _azimute, 0.0)
 	camera.position = Vector3(0.0, 0.0, _distancia)
 	var altura := camera.get_viewport().get_visible_rect().size.y if camera.is_inside_tree() else 800.0
 	camera.h_offset = deslocamento_lateral(_deslocamento_px, _distancia, camera.fov, altura)

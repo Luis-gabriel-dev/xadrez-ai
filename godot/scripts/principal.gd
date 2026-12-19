@@ -37,6 +37,7 @@ var _cor_da_camera := ""
 
 
 func _ready() -> void:
+	camera.luzes = $Luzes
 	conexao.estado_recebido.connect(_ao_receber)
 	conexao.erro_recebido.connect(func(m: String): push_warning("servidor: " + m))
 	conexao.caiu.connect(_ao_cair)

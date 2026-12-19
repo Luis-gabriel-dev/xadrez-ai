@@ -238,6 +238,16 @@ func _testar_interface() -> void:
 	var px := CameraOrbital.deslocamento_lateral(100.0, 10.0, 40.0, 800.0)
 	conferir(absf(px - 100.0 * 2.0 * 10.0 * tan(deg_to_rad(20.0)) / 800.0) < 1e-6, "deslocamento da câmera")
 	conferir(CameraOrbital.deslocamento_lateral(0.0, 10.0, 40.0, 800.0) == 0.0, "sem painel, sem deslocamento")
+	var pivo: CameraOrbital = load("res://scripts/camera_orbital.gd").new()
+	pivo.add_child(Camera3D.new())
+	pivo.get_child(0).name = "Camera3D"
+	pivo.camera = pivo.get_child(0)
+	pivo.luzes = Node3D.new()
+	pivo.olhar_de("pretas", true)
+	conferir(is_equal_approx(pivo.luzes.rotation_degrees.y, 180.0), "as luzes giram com a câmera")
+	conferir(pivo.luzes.rotation_degrees.x == 0.0, "mas não inclinam com ela")
+	pivo.luzes.free()
+	pivo.free()
 
 	# Painel
 	var painel := Painel.new()
