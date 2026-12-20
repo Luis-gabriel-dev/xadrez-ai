@@ -18,6 +18,7 @@ from xadrez3d.aplicacao.movimentos import movimentos_do_lance
 from xadrez3d.aplicacao.progresso import Progresso, frase_da_tendencia
 from xadrez3d.aplicacao.sessao import NOMES_TIPOS
 from xadrez3d.config import Config
+from xadrez3d.core.partida import FimDeJogo, MotivoFim
 from xadrez3d.core.relogio import formatar
 from xadrez3d.engine import aprendizado
 from xadrez3d.engine.niveis import NOMES_NIVEIS
@@ -97,10 +98,34 @@ def _relogios(c: Controlador) -> dict[str, Any] | None:
     }
 
 
+def anuncio_do_fim(fim: FimDeJogo | None, cor_jogador: chess.Color) -> dict[str, str]:
+    """O anúncio grande que aparece antes da tela de fim: título, quem venceu e o tipo
+    (vitoria, derrota, empate ou encerrada), que a tela usa para a cor."""
+    if fim is None:
+        return {
+            "titulo": "Partida encerrada",
+            "subtitulo": "Você parou a partida.",
+            "tipo": "encerrada",
+        }
+    if fim.vencedor is None:
+        if fim.motivo == MotivoFim.TEMPO:
+            return {
+                "titulo": "Tempo esgotado!",
+                "subtitulo": "Empate: quem sobrou não tem material para dar mate.",
+                "tipo": "empate",
+            }
+        return {"titulo": "Empate", "subtitulo": f"Por {fim.motivo.value}.", "tipo": "empate"}
+    titulo = "Xeque-mate!" if fim.motivo == MotivoFim.XEQUE_MATE else "Tempo esgotado!"
+    if fim.vencedor == cor_jogador:
+        return {"titulo": titulo, "subtitulo": "Você venceu!", "tipo": "vitoria"}
+    return {"titulo": titulo, "subtitulo": "A IA venceu.", "tipo": "derrota"}
+
+
 def _fim(c: Controlador) -> dict[str, Any] | None:
     if not c.encerrada:
         return None
     return {
+        "anuncio": anuncio_do_fim(c.fim, c.cor_jogador),
         "descricao": c.fim.descricao() if c.fim else "Partida encerrada.",
         "resultado": c.fim.resultado if c.fim else "*",
         "analisando": c.analisando,

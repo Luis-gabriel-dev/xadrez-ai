@@ -157,6 +157,11 @@ def test_partida_inteira_pelo_protocolo(criar):
     p = e["partida"]
     assert e["sons"][-2:] == ["xeque", "fim"]
     assert p["fim"]["resultado"] == "1-0" and "xeque-mate" in p["fim"]["descricao"]
+    assert p["fim"]["anuncio"] == {
+        "titulo": "Xeque-mate!",
+        "subtitulo": "Você venceu!",
+        "tipo": "vitoria",
+    }
     assert p["ultimo_lance"]["capturada"] == "f7"
     assert p["xeque"] == "e8" and not p["vez_do_jogador"]
     assert p["fim"]["analise"].startswith("Análise da IA")
@@ -222,6 +227,8 @@ def test_desfazer_encerrar_e_aviso_pendente(criar):
     enviar(s, "encerrar")
     p = ler(s)["partida"]
     assert p["fim"]["descricao"] == "Partida encerrada."
+    assert p["fim"]["anuncio"]["titulo"] == "Partida encerrada"
+    assert p["fim"]["anuncio"]["tipo"] == "encerrada"
     assert p["fim"]["analise"] == "Partida sem lances: nada para analisar."
     assert not p["fim"]["pode_abrir_lichess"]
 
@@ -342,3 +349,22 @@ def test_progresso_na_partida_so_depois_do_fim(criar):
     enviar(s, "ver_progresso")
     enviar(s, "jogar")
     assert ler(s)["progresso"] is None
+
+
+@pytest.mark.parametrize(
+    ("motivo", "vencedor", "titulo", "subtitulo", "tipo"),
+    [
+        ("XEQUE_MATE", chess.BLACK, "Xeque-mate!", "A IA venceu.", "derrota"),
+        ("TEMPO", chess.WHITE, "Tempo esgotado!", "Você venceu!", "vitoria"),
+        ("TEMPO", None, "Tempo esgotado!", "Empate: quem sobrou", "empate"),
+        ("AFOGAMENTO", None, "Empate", "Por afogamento.", "empate"),
+        ("REPETICAO", None, "Empate", "Por repetição de posição.", "empate"),
+    ],
+)
+def test_anuncio_do_fim(motivo, vencedor, titulo, subtitulo, tipo):
+    from xadrez3d.core.partida import FimDeJogo, MotivoFim
+    from xadrez3d.servidor.estado import anuncio_do_fim
+
+    resultado = {chess.WHITE: "1-0", chess.BLACK: "0-1", None: "1/2-1/2"}[vencedor]
+    a = anuncio_do_fim(FimDeJogo(MotivoFim[motivo], vencedor, resultado), chess.WHITE)
+    assert a["titulo"] == titulo and a["subtitulo"].startswith(subtitulo) and a["tipo"] == tipo

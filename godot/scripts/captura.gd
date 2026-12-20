@@ -10,7 +10,8 @@ extends Node
 ## promoção; sim e nao, os do aviso; resumo e nova, os da tela de fim; jogar e
 ## perfil=NOME, os da tela inicial; progresso e fechar_progresso abrem e fecham o
 ## progresso da IA (pela tela inicial ou pela de fim); painel esconde ou mostra o painel;
-## perfis abre a lista de perfis da tela inicial.
+## perfis abre a lista de perfis da tela inicial; minimizar e voltar minimizam e trazem de
+## volta a tela de fim.
 
 ## Pausa depois de cada ação, para o servidor responder.
 const PAUSA_S := 0.5
@@ -108,7 +109,7 @@ func _process(delta: float) -> void:
 	_espera -= delta
 	if _espera > 0.0:
 		return
-	if ocupado(principal.estado) or principal.animacoes.ocupada():
+	if ocupado(principal.estado) or principal.animacoes.ocupada() or principal.animando_fim():
 		_espera = 0.2
 		return
 	if acoes.is_empty():
@@ -138,6 +139,10 @@ func fazer(acao: String) -> bool:
 			return _apertar(principal.tela_fim.botao_resumo, acao)
 		"nova":
 			return _apertar(principal.tela_fim.nova, acao)
+		"minimizar":
+			return _apertar(principal.tela_fim.botao_minimizar, acao)
+		"voltar":
+			return _apertar(principal.tela_fim.botao_voltar, acao)
 		"jogar":
 			return _apertar(principal.tela_inicial.jogar, acao)
 		"progresso":

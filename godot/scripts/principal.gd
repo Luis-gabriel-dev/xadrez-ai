@@ -25,6 +25,8 @@ var balao := Balao.new()
 var dialogos := Dialogos.new()
 var tela_inicial := TelaInicial.new()
 var tela_fim := TelaFim.new()
+## O anúncio grande do fim ("Xeque-mate!"), antes da tela de fim.
+var anuncio := AnuncioFim.new()
 var tela_progresso := TelaProgresso.new()
 var relogios := RelogiosTabuleiro.new()
 ## Esconde e mostra o painel (também a tecla P).
@@ -34,6 +36,12 @@ var botao_painel := Button.new()
 var estado: Dictionary = {}
 var _versao_tabuleiro = null
 var _cor_da_camera := ""
+## O fim da partida na tela: "" (sem fim), "esperando" (a última peça ainda anda),
+## "anunciando" (o anúncio está na tela) ou "pronta" (a tela de fim aparece).
+var _fase_fim := ""
+var _espera_anuncio := 0.0
+## Depois que a última peça pousa, um respiro antes do anúncio.
+const PAUSA_ANTES_DO_ANUNCIO := 0.35
 
 
 func _ready() -> void:
@@ -71,7 +79,7 @@ func _montar_interface() -> void:
 	# A raiz não pega o mouse: o clique fora dos painéis vai para o tabuleiro.
 	interface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(interface)
-	for parte in [relogios, balao, dialogos, painel, botao_painel, tela_fim, tela_inicial, tela_progresso]:
+	for parte in [relogios, balao, dialogos, painel, botao_painel, anuncio, tela_fim, tela_inicial, tela_progresso]:
 		interface.add_child(parte)
 		parte.visible = false
 		if parte.has_signal("comando"):
@@ -91,6 +99,8 @@ func _montar_interface() -> void:
 	botao_painel.pressed.connect(alternar_painel)
 	_acertar_painel(false)
 	painel.virar.connect(camera.virar)
+	anuncio.terminou.connect(_ao_terminar_anuncio)
+	tela_fim.minimizou.connect(_ao_minimizar)
 	painel.alternar_som.connect(func(): painel.mostrar_som(sons.alternar()))
 	painel.mostrar_som(sons.ligado)
 
@@ -170,8 +180,8 @@ func _ao_receber(novo: Dictionary) -> void:
 
 
 func _mostrar_partida(p: Dictionary, nomes_sons: Array) -> void:
+	var primeira: bool = _versao_tabuleiro == null
 	if p["versao_tabuleiro"] != _versao_tabuleiro:
-		var primeira: bool = _versao_tabuleiro == null
 		_versao_tabuleiro = p["versao_tabuleiro"]
 		if primeira:
 			animacoes.sincronizar_ja(p["fen"])
@@ -186,26 +196,63 @@ func _mostrar_partida(p: Dictionary, nomes_sons: Array) -> void:
 		camera.olhar_de(p["cor_jogador"], _cor_da_camera == "")
 		_cor_da_camera = p["cor_jogador"]
 	var fim = p.get("fim")
-	# No fim o painel volta: a tela de fim conta com ele ao lado.
-	if fim is Dictionary and painel.escondido:
+	# No fim o painel volta: a tela de fim conta com ele ao lado (minimizada, não).
+	if fim is Dictionary and painel.escondido and not tela_fim.minimizada:
 		painel.esconder(false)
 	tela_inicial.visible = false
 	painel.visible = true
 	painel.mostrar(p)
-	botao_painel.visible = not fim is Dictionary
+	botao_painel.visible = not fim is Dictionary or tela_fim.minimizada
 	_acertar_painel(true)
 	relogios.mostrar(p)
 	camera.subida_px = RelogiosTabuleiro.SUBIDA_DO_TABULEIRO if relogios.visible else 0.0
 	balao.mostrar(p.get("mensagens", []))
 	dialogos.visible = true
 	dialogos.mostrar(p)
-	tela_fim.visible = fim is Dictionary
-	if fim is Dictionary:
-		tela_fim.mostrar(fim)
+	_mostrar_fim(fim, primeira)
+
+
+## O fim chega em três tempos: a última peça pousa, o anúncio aparece e some, e a tela de
+## fim aparece devagar. Quem conecta com a partida já acabada vê a tela de fim direto.
+func _mostrar_fim(fim: Variant, primeira: bool) -> void:
+	if not fim is Dictionary:
+		_fase_fim = ""
+		tela_fim.visible = false
+		anuncio.pular()
+		return
+	tela_fim.mostrar(fim)
+	if _fase_fim == "":
+		if primeira:
+			_fase_fim = "pronta"
+		else:
+			_fase_fim = "esperando"
+			_espera_anuncio = PAUSA_ANTES_DO_ANUNCIO
+	tela_fim.visible = _fase_fim == "pronta"
+
+
+func _ao_terminar_anuncio() -> void:
+	if _fase_fim != "anunciando":
+		return
+	_fase_fim = "pronta"
+	tela_fim.aparecer()
+
+
+func _ao_minimizar(sim: bool) -> void:
+	botao_painel.visible = sim or not partida().get("fim") is Dictionary
+	if not sim and painel.escondido:
+		painel.esconder(false)
+	_acertar_painel(true)
+
+
+## Se o fim ainda está chegando (a última peça, o anúncio ou a tela de fim aparecendo).
+func animando_fim() -> bool:
+	return _fase_fim == "esperando" or _fase_fim == "anunciando" or tela_fim.animando()
 
 
 func _mostrar_inicial(inicial: Dictionary) -> void:
 	_versao_tabuleiro = null
+	_fase_fim = ""
+	anuncio.pular()
 	_cor_da_camera = ""
 	animacoes.sincronizar_ja(Xadrez.FEN_INICIAL)
 	tabuleiro.mostrar({})
@@ -247,7 +294,16 @@ func _acertar_painel(animar: bool) -> void:
 	relogios.ocupado_a_direita = ocupado
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _fase_fim == "esperando":
+		if animacoes.ocupada():
+			_espera_anuncio = PAUSA_ANTES_DO_ANUNCIO
+		else:
+			_espera_anuncio -= delta
+			if _espera_anuncio <= 0.0:
+				var fim = partida().get("fim")
+				_fase_fim = "anunciando"
+				anuncio.anunciar(fim.get("anuncio", {}) if fim is Dictionary else {})
 	# O balão desvia do seu relógio (afina ao lado dele ou sobe acima dele).
 	var encaixe := Balao.encaixe(relogios.retangulo_do_seu(), interface.get_viewport_rect().size.y)
 	balao.encaixar(encaixe.x, encaixe.y)
@@ -260,7 +316,9 @@ func _ao_cair() -> void:
 
 func _unhandled_input(evento: InputEvent) -> void:
 	if evento is InputEventMouseButton and evento.pressed:
-		if evento.button_index == MOUSE_BUTTON_LEFT and not partida().is_empty():
+		# Depois do fim as peças não mexem (nem com a tela de fim minimizada).
+		var p := partida()
+		if evento.button_index == MOUSE_BUTTON_LEFT and not p.is_empty() and not p.get("fim") is Dictionary:
 			clicar(casa_na_tela(evento.position))
 	elif evento is InputEventKey and evento.pressed and not evento.echo:
 		match evento.keycode:
@@ -270,6 +328,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 			KEY_ESCAPE:
 				if tela_progresso.visible:
 					conexao.enviar("fechar_progresso")
+				elif tela_fim.visible and tela_fim.minimizada:
+					tela_fim.minimizar(false)
 				elif not partida().is_empty():
 					clicar("")
 			KEY_V:

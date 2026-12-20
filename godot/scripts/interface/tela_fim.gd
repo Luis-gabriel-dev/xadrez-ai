@@ -1,11 +1,17 @@
 class_name TelaFim
 extends Control
 ## O resultado, a análise do Stockfish e o resumo explicado (se pedido), por cima do
-## tabuleiro, fora do painel. Tudo vem do campo `fim` do estado.
+## tabuleiro, fora do painel. Tudo vem do campo `fim` do estado. Aparece devagar depois
+## do anúncio (`aparecer`) e minimiza para mostrar a posição final (`minimizar`): fica só
+## uma pílula para voltar, e o mouse passa para a câmera.
 
 signal comando(nome: String, campos: Dictionary)
+## A tela foi minimizada (true) ou voltou (false).
+signal minimizou(sim: bool)
 
 const LINHAS_RESUMO := 14
+const APARECER_S := 0.9
+const MINIMIZAR_S := 0.25
 
 var titulo: Label
 var analise: Label
@@ -17,6 +23,12 @@ var botao_lichess: Button
 var progresso: Button
 var nova: Button
 var sair: Button
+var caixa: PanelContainer
+var botao_minimizar: Button
+## A pílula que traz a tela de volta, no alto do tabuleiro.
+var botao_voltar: Button
+var minimizada := false
+var _tween: Tween
 
 
 func _init() -> void:
@@ -24,7 +36,7 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	offset_right = -Painel.LARGURA - Painel.MARGEM
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var caixa := PanelContainer.new()
+	caixa = PanelContainer.new()
 	caixa.name = "Caixa"
 	caixa.set_anchors_preset(Control.PRESET_FULL_RECT)
 	caixa.offset_left = 40
@@ -50,6 +62,13 @@ func _init() -> void:
 	titulo = Tema.rotulo("", 30, Tema.TEXTO, 300)
 	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	topo.add_child(titulo)
+	botao_minimizar = Tema.botao("Ver tabuleiro", "normal", "minimize-2")
+	botao_minimizar.name = "Minimizar"
+	botao_minimizar.tooltip_text = "Esconde esta tela para ver a posição final (Esc volta)"
+	botao_minimizar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	botao_minimizar.custom_minimum_size.y = 40
+	botao_minimizar.pressed.connect(minimizar.bind(true))
+	topo.add_child(botao_minimizar)
 
 	var rolagem := ScrollContainer.new()
 	rolagem.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -89,6 +108,18 @@ func _init() -> void:
 	for b in [botao_resumo, botao_lichess, progresso, sair, nova]:
 		b.custom_minimum_size.y = 44
 		linha.add_child(b)
+
+	botao_voltar = Tema.botao("Voltar ao resultado", "escolhido", "maximize-2")
+	botao_voltar.name = "Voltar"
+	botao_voltar.custom_minimum_size.y = 44
+	botao_voltar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	botao_voltar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	botao_voltar.offset_top = 24
+	botao_voltar.visible = false
+	botao_voltar.pressed.connect(minimizar.bind(false))
+	add_child(botao_voltar)
+	for b in [botao_minimizar, botao_voltar]:
+		Tema.animar_clique(b)
 
 
 ## Um cartão com um título pequeno (ícone e nome) e o texto embaixo.
@@ -132,9 +163,57 @@ func mostrar(fim: Dictionary) -> void:
 	cartao_resumo.visible = resumo.text != ""
 
 
-## Volta o botão do Lichess ao texto de antes (numa partida nova).
+## Volta ao começo (numa partida nova): o texto do Lichess e a tela inteira, sem minimizar.
 func limpar() -> void:
 	botao_lichess.text = "Abrir no Lichess"
+	if _tween != null:
+		_tween.kill()
+	minimizada = false
+	modulate.a = 1.0
+	caixa.visible = true
+	caixa.modulate.a = 1.0
+	botao_voltar.visible = false
+
+
+## Aparece devagar (depois do anúncio do fim).
+func aparecer() -> void:
+	visible = true
+	if _tween != null:
+		_tween.kill()
+	if not is_inside_tree():
+		return
+	modulate.a = 0.0
+	_tween = create_tween()
+	_tween.tween_property(self, "modulate:a", 1.0, APARECER_S) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## Se ainda está aparecendo ou minimizando.
+func animando() -> bool:
+	return _tween != null and _tween.is_valid() and _tween.is_running()
+
+
+## Esconde a caixa e deixa só a pílula de voltar (true), ou traz a caixa de volta (false).
+func minimizar(sim: bool) -> void:
+	if sim == minimizada:
+		return
+	minimizada = sim
+	if _tween != null:
+		_tween.kill()
+	modulate.a = 1.0
+	botao_voltar.visible = sim
+	caixa.visible = true
+	if is_inside_tree():
+		_tween = create_tween()
+		if sim:
+			_tween.tween_property(caixa, "modulate:a", 0.0, MINIMIZAR_S)
+			_tween.tween_callback(func(): caixa.visible = false)
+		else:
+			_tween.tween_property(caixa, "modulate:a", 1.0, MINIMIZAR_S)
+	else:
+		caixa.visible = not sim
+		caixa.modulate.a = 0.0 if sim else 1.0
+	minimizou.emit(sim)
 
 
 func _abrir_lichess() -> void:

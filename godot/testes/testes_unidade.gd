@@ -518,9 +518,38 @@ func _testar_interface() -> void:
 	fim.progresso.pressed.emit()
 	conferir(comandos.map(func(c): return c[0]) == ["resumo", "lichess", "nova_partida", "sair", "ver_progresso"], "comandos do fim")
 	conferir(fim.botao_lichess.text == "Aberto no navegador", "Lichess aberto")
+	var minimizou := []
+	fim.minimizou.connect(func(sim: bool): minimizou.append(sim))
+	fim.botao_minimizar.pressed.emit()
+	conferir(fim.minimizada and not fim.caixa.visible and fim.botao_voltar.visible, "minimizada: só a pílula")
+	fim.minimizar(true)
+	conferir(minimizou == [true], "minimizar de novo não avisa de novo")
+	fim.botao_voltar.pressed.emit()
+	conferir(not fim.minimizada and fim.caixa.visible and not fim.botao_voltar.visible, "voltou")
+	conferir(minimizou == [true, false], "avisou as duas vezes: %s" % [minimizou])
+	fim.minimizar(true)
 	fim.limpar()
 	conferir(fim.botao_lichess.text == "Abrir no Lichess", "Lichess volta numa partida nova")
+	conferir(not fim.minimizada and fim.caixa.visible and not fim.botao_voltar.visible, "partida nova, tela inteira")
+	conferir(comandos.size() == 5, "minimizar não manda comando")
 	fim.free()
+
+	# Anúncio do fim
+	var anuncio := AnuncioFim.new()
+	var terminou := [0]
+	anuncio.terminou.connect(func(): terminou[0] += 1)
+	conferir(not anuncio.visible and not anuncio.ocupado(), "anúncio começa escondido")
+	anuncio.anunciar({"titulo": "Xeque-mate!", "subtitulo": "Você venceu!", "tipo": "vitoria"})
+	conferir(anuncio.visible and anuncio.ocupado(), "anúncio na tela")
+	conferir(anuncio.titulo.text == "Xeque-mate!" and anuncio.subtitulo.text == "Você venceu!", "textos do anúncio")
+	conferir(anuncio.linha.color.is_equal_approx(Color(Tema.LIMA, 0.85)), "vitória em lima")
+	conferir(anuncio.mouse_filter == Control.MOUSE_FILTER_STOP, "o clique no anúncio não vai para o tabuleiro")
+	anuncio.pular()
+	conferir(not anuncio.visible and not anuncio.ocupado() and terminou[0] == 1, "pular termina e avisa")
+	anuncio.pular()
+	conferir(terminou[0] == 1, "pular de novo não avisa")
+	conferir(AnuncioFim.cor_do_tipo("derrota") == Tema.VERMELHO and AnuncioFim.cor_do_tipo("?") == Tema.VIOLETA, "cores")
+	anuncio.free()
 
 	_testar_progresso()
 

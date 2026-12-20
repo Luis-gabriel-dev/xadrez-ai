@@ -12,6 +12,8 @@ var passo := 0
 var inicio_ms := 0
 var quadros_saindo := 0
 var peao_e2: Node3D
+## O título do anúncio do fim, quando ele estava na tela.
+var anuncio_visto := ""
 
 
 func _initialize() -> void:
@@ -70,7 +72,15 @@ func _process(_delta: float) -> bool:
 				passo = 4
 		4:
 			var fim = p.get("fim")
-			if fim is Dictionary and not fim.get("analisando"):
+			# Antes da tela de fim vem o anúncio, e a tela de fim espera ele acabar.
+			if principal.anuncio.ocupado():
+				anuncio_visto = principal.anuncio.titulo.text
+				if principal.tela_fim.visible:
+					return _falhar("a tela de fim não aparece durante o anúncio")
+			if fim is Dictionary and not fim.get("analisando") and not principal.animando_fim():
+				if anuncio_visto != "Partida encerrada":
+					return _falhar("o anúncio devia ter aparecido: '%s'" % anuncio_visto)
+				print("OK: anúncio: " + anuncio_visto)
 				if not principal.tela_fim.visible or principal.tela_fim.titulo.text == "":
 					return _falhar("a tela de fim devia aparecer com o resultado")
 				if not principal.painel.botoes["Dica"].disabled:
