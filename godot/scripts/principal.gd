@@ -28,6 +28,9 @@ var tela_fim := TelaFim.new()
 ## O anúncio grande do fim ("Xeque-mate!"), antes da tela de fim.
 var anuncio := AnuncioFim.new()
 var tela_progresso := TelaProgresso.new()
+## A lista de replays (tela inicial) e o painel do replay aberto (no lugar do painel).
+var tela_replays := TelaReplays.new()
+var painel_replay := PainelReplay.new()
 var relogios := RelogiosTabuleiro.new()
 ## Esconde e mostra o painel (também a tecla P).
 var botao_painel := Button.new()
@@ -42,6 +45,12 @@ var _fase_fim := ""
 var _espera_anuncio := 0.0
 ## Depois que a última peça pousa, um respiro antes do anúncio.
 const PAUSA_ANTES_DO_ANUNCIO := 0.35
+## Se um replay está na tela, e a câmera de antes dele (para voltar ao fechar).
+var em_replay := false
+var _camera_antes := {}
+## O replay vindo da lista começa olhando de cima, para ver todas as peças.
+const ELEVACAO_REPLAY := 85.0
+const DISTANCIA_REPLAY := 14.5
 
 
 func _ready() -> void:
@@ -79,7 +88,7 @@ func _montar_interface() -> void:
 	# A raiz não pega o mouse: o clique fora dos painéis vai para o tabuleiro.
 	interface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(interface)
-	for parte in [relogios, balao, dialogos, painel, botao_painel, anuncio, tela_fim, tela_inicial, tela_progresso]:
+	for parte in [relogios, balao, dialogos, painel, painel_replay, botao_painel, anuncio, tela_fim, tela_inicial, tela_replays, tela_progresso]:
 		interface.add_child(parte)
 		parte.visible = false
 		if parte.has_signal("comando"):
@@ -101,6 +110,7 @@ func _montar_interface() -> void:
 	painel.virar.connect(camera.virar)
 	anuncio.terminou.connect(_ao_terminar_anuncio)
 	tela_fim.minimizou.connect(_ao_minimizar)
+	painel_replay.ir_para.connect(_mostrar_quadro)
 	painel.alternar_som.connect(func(): painel.mostrar_som(sons.alternar()))
 	painel.mostrar_som(sons.ligado)
 
@@ -167,12 +177,24 @@ func _ao_receber(novo: Dictionary) -> void:
 	aviso_conexao.visible = false
 	var nomes_sons: Array = novo.get("sons", [])
 	var p := partida()
-	if p.is_empty():
-		var inicial = novo.get("inicial")
-		_mostrar_inicial(inicial if inicial is Dictionary else {})
+	var r = novo.get("replay")
+	var replay_pronto: bool = r is Dictionary and r.get("quadros") is Array
+	if replay_pronto:
+		_mostrar_replay(r)
 		sons.tocar(nomes_sons)
 	else:
-		_mostrar_partida(p, nomes_sons)
+		if em_replay:
+			_sair_do_replay()
+		if p.is_empty():
+			var inicial = novo.get("inicial")
+			_mostrar_inicial(inicial if inicial is Dictionary else {})
+			sons.tocar(nomes_sons)
+		else:
+			_mostrar_partida(p, nomes_sons)
+	var lista = novo.get("replays")
+	tela_replays.visible = lista is Dictionary and not replay_pronto
+	if tela_replays.visible:
+		tela_replays.mostrar(lista, r)
 	var prog = novo.get("progresso")
 	tela_progresso.visible = prog is Dictionary
 	if prog is Dictionary:
@@ -266,6 +288,55 @@ func _mostrar_inicial(inicial: Dictionary) -> void:
 	tela_inicial.mostrar(inicial)
 
 
+## O replay toma o lugar da partida (ou da tela inicial): o painel do replay à direita, o
+## tabuleiro na posição escolhida nele, e o resto escondido.
+func _mostrar_replay(r: Dictionary) -> void:
+	if not em_replay:
+		em_replay = true
+		anuncio.pular()
+		_camera_antes = {
+			"azimute": camera.azimute, "elevacao": camera.elevacao, "distancia": camera.distancia,
+		}
+		if r.get("origem") == "lista":
+			camera.olhar_de(str(r.get("cor_jogador", "brancas")))
+			camera.elevacao = ELEVACAO_REPLAY
+			camera.distancia = DISTANCIA_REPLAY
+		for parte in [tela_inicial, painel, dialogos, relogios, balao, botao_painel, tela_fim]:
+			parte.visible = false
+	painel_replay.visible = true
+	painel_replay.abrir(r)
+	camera.deslocamento_px = (Painel.LARGURA + Painel.MARGEM) / 2.0
+	camera.subida_px = 0.0
+
+
+## A posição `indice` do replay no tabuleiro: o lance seguinte anda (com o som dele ao
+## pousar); qualquer outro pulo vai direto.
+func _mostrar_quadro(indice: int, animar: bool) -> void:
+	var quadros: Array = painel_replay.quadros
+	if indice < 0 or indice >= quadros.size():
+		return
+	var q: Dictionary = quadros[indice]
+	if animar:
+		var som = q.get("som")
+		animacoes.receber(q["fen"], q.get("ultimo_lance"), [som] if som is String else [])
+	else:
+		animacoes.sincronizar_ja(q["fen"])
+	tabuleiro.mostrar(q)
+
+
+## Fecha o replay: a câmera volta para onde estava e a partida (ou a tela inicial) volta
+## a ser desenhada do zero.
+func _sair_do_replay() -> void:
+	em_replay = false
+	painel_replay.visible = false
+	painel_replay.limpar()
+	if not _camera_antes.is_empty():
+		camera.azimute = _camera_antes["azimute"]
+		camera.elevacao = _camera_antes["elevacao"]
+		camera.distancia = _camera_antes["distancia"]
+	_versao_tabuleiro = null
+
+
 ## Esconde o painel da direita, ou o traz de volta.
 func alternar_painel() -> void:
 	painel.esconder(not painel.escondido)
@@ -295,6 +366,7 @@ func _acertar_painel(animar: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	painel_replay.esperando = animacoes.ocupada()
 	if _fase_fim == "esperando":
 		if animacoes.ocupada():
 			_espera_anuncio = PAUSA_ANTES_DO_ANUNCIO
@@ -318,16 +390,20 @@ func _unhandled_input(evento: InputEvent) -> void:
 	if evento is InputEventMouseButton and evento.pressed:
 		# Depois do fim as peças não mexem (nem com a tela de fim minimizada).
 		var p := partida()
-		if evento.button_index == MOUSE_BUTTON_LEFT and not p.is_empty() and not p.get("fim") is Dictionary:
+		if evento.button_index == MOUSE_BUTTON_LEFT and not em_replay and not p.is_empty() and not p.get("fim") is Dictionary:
 			clicar(casa_na_tela(evento.position))
+	elif evento is InputEventKey and evento.pressed and em_replay:
+		_tecla_do_replay(evento)
 	elif evento is InputEventKey and evento.pressed and not evento.echo:
 		match evento.keycode:
 			KEY_ENTER, KEY_KP_ENTER:
-				if estado.get("tela") == "inicial" and not tela_progresso.visible:
+				if estado.get("tela") == "inicial" and not tela_progresso.visible and not tela_replays.visible:
 					conexao.enviar("jogar")
 			KEY_ESCAPE:
 				if tela_progresso.visible:
 					conexao.enviar("fechar_progresso")
+				elif tela_replays.visible:
+					conexao.enviar("fechar_replays")
 				elif tela_fim.visible and tela_fim.minimizada:
 					tela_fim.minimizar(false)
 				elif not partida().is_empty():
@@ -337,3 +413,28 @@ func _unhandled_input(evento: InputEvent) -> void:
 			KEY_P:
 				if botao_painel.visible:
 					alternar_painel()
+
+
+## As teclas do replay: setas andam (segurar repete), espaço toca e pausa, Home e End vão
+## ao começo e ao fim, Esc fecha e V vira o tabuleiro.
+func _tecla_do_replay(evento: InputEventKey) -> void:
+	match evento.keycode:
+		KEY_RIGHT:
+			painel_replay.avancar()
+		KEY_LEFT:
+			painel_replay.voltar()
+		KEY_SPACE:
+			if not evento.echo:
+				painel_replay.alternar()
+		KEY_HOME:
+			painel_replay.pausar()
+			painel_replay.ir(0)
+		KEY_END:
+			painel_replay.pausar()
+			painel_replay.ir(painel_replay.ultimo())
+		KEY_ESCAPE:
+			if not evento.echo:
+				conexao.enviar("fechar_replay")
+		KEY_V:
+			if not evento.echo:
+				camera.virar()

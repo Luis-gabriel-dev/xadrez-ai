@@ -488,6 +488,9 @@ func _testar_interface() -> void:
 	inicial["erro"] = "Nome inválido."
 	tela.mostrar(inicial)
 	conferir(tela.erro.visible and tela.erro.text == "Nome inválido.", "o erro do perfil aparece")
+	comandos.clear()
+	tela.replays.pressed.emit()
+	conferir(comandos == [["ver_replays", {}]], "Replays abre a lista")
 	tela.free()
 
 	# Tela de fim
@@ -498,13 +501,13 @@ func _testar_interface() -> void:
 		"preparando_resumo": false, "resumo": null, "pode_abrir_lichess": true,
 	})
 	conferir(fim.titulo.text == "Xeque-mate: você venceu." and fim.analise.text == "2 erros da IA.", "fim e análise")
-	conferir(not fim.botao_resumo.disabled and fim.botao_lichess.visible, "botões do fim")
+	conferir(not fim.botao_resumo.disabled and fim.botao_lichess.visible and fim.replay.visible, "botões do fim")
 	conferir(not fim.progresso.disabled, "progresso depois da análise")
 	fim.mostrar({"descricao": "x", "analisando": true})
 	conferir(fim.progresso.disabled, "sem progresso durante a análise")
 	fim.mostrar({"descricao": "x", "preparando_resumo": true, "pode_abrir_lichess": false})
 	conferir(fim.resumo.text == "Preparando o resumo..." and fim.botao_resumo.disabled, "preparando o resumo")
-	conferir(not fim.botao_lichess.visible, "sem lances, sem Lichess")
+	conferir(not fim.botao_lichess.visible and not fim.replay.visible, "sem lances, sem Lichess e sem replay")
 	conferir(fim.cartao_resumo.visible and not fim.cartao_analise.visible, "sem análise, o cartão dela some")
 	var linhas := []
 	for i in 20:
@@ -516,7 +519,8 @@ func _testar_interface() -> void:
 	fim.nova.pressed.emit()
 	fim.sair.pressed.emit()
 	fim.progresso.pressed.emit()
-	conferir(comandos.map(func(c): return c[0]) == ["resumo", "lichess", "nova_partida", "sair", "ver_progresso"], "comandos do fim")
+	fim.replay.pressed.emit()
+	conferir(comandos.map(func(c): return c[0]) == ["resumo", "lichess", "nova_partida", "sair", "ver_progresso", "abrir_replay"], "comandos do fim")
 	conferir(fim.botao_lichess.text == "Aberto no navegador", "Lichess aberto")
 	var minimizou := []
 	fim.minimizou.connect(func(sim: bool): minimizou.append(sim))
@@ -531,7 +535,7 @@ func _testar_interface() -> void:
 	fim.limpar()
 	conferir(fim.botao_lichess.text == "Abrir no Lichess", "Lichess volta numa partida nova")
 	conferir(not fim.minimizada and fim.caixa.visible and not fim.botao_voltar.visible, "partida nova, tela inteira")
-	conferir(comandos.size() == 5, "minimizar não manda comando")
+	conferir(comandos.size() == 6, "minimizar não manda comando")
 	fim.free()
 
 	# Anúncio do fim
@@ -552,6 +556,7 @@ func _testar_interface() -> void:
 	anuncio.free()
 
 	_testar_progresso()
+	_testar_replays()
 
 	# Sons: os seis .wav de assets/sons, gerados pelo Python.
 	var sons := Sons.new()
@@ -709,3 +714,135 @@ func _testar_seletor_perfil() -> void:
 	clique.button_index = MOUSE_BUTTON_LEFT
 	conferir(not s.clique_fora(clique), "lista fechada: nada a fazer")
 	s.free()
+
+
+## Um replay de exemplo: 1. f3 e5 2. g4 Qh4# (as FEN não importam aqui).
+func _replay_de_exemplo(extra := {}) -> Dictionary:
+	var quadros := [{"fen": Xadrez.FEN_INICIAL, "ultimo_lance": null, "xeque": null, "som": null}]
+	for i in 4:
+		quadros.append({
+			"fen": Xadrez.FEN_INICIAL, "ultimo_lance": {"uci": "e2e4", "movimentos": [["e2", "e4"]]},
+			"xeque": "e1" if i == 3 else null, "som": "xeque" if i == 3 else "lance",
+		})
+	return {
+		"carregando": false, "erro": null, "origem": "lista", "id": 7.0, "favorita": false,
+		"titulo": "A IA venceu por xeque-mate", "desfecho": "derrota",
+		"detalhes": "10/12/2026 09:05 · Você de brancas · IA nível 2 (Casual)",
+		"abertura": "Abertura Barnes", "cor_jogador": "brancas",
+		"historico": ["1. f3 e5", "2. g4 Qh4#"], "quadros": quadros,
+	}.merged(extra, true)
+
+
+func _testar_replays() -> void:
+	# A lista de lances do replay: qualquer lance em destaque, e o clique escolhe um.
+	var lista := ListaLances.new()
+	lista.clicavel = true
+	var escolhidos := []
+	lista.escolheu.connect(func(n: int): escolhidos.append(n))
+	lista.mostrar(["3... e5", "4. Nf3 Nc6"], 2)
+	conferir(lista.destacado() == "Nf3", "o segundo lance em destaque: " + lista.destacado())
+	lista.mostrar(["3... e5", "4. Nf3 Nc6"], 0)
+	conferir(lista.destacado() == "", "na posição inicial, nenhum")
+	lista.mostrar(["3... e5", "4. Nf3 Nc6"])
+	conferir(lista.destacado() == "Nc6", "sem dizer, o último")
+	var clique := InputEventMouseButton.new()
+	clique.button_index = MOUSE_BUTTON_LEFT
+	clique.pressed = true
+	lista.rotulo_do_lance(1).gui_input.emit(clique)
+	lista.rotulo_do_lance(3).gui_input.emit(clique)
+	conferir(escolhidos == [1, 3], "o clique diz o meio-lance (o … não conta): %s" % [escolhidos])
+	conferir(lista.rotulo_do_lance(1).text == "e5" and lista.rotulo_do_lance(4) == null, "os rótulos dos lances")
+	lista.free()
+
+	# O painel do replay
+	var painel := PainelReplay.new()
+	var comandos := _gravar(painel)
+	var idas := []
+	painel.ir_para.connect(func(i: int, animar: bool): idas.append([i, animar]))
+	painel.abrir(_replay_de_exemplo())
+	conferir(idas == [[0, false]], "abre na posição inicial: %s" % [idas])
+	conferir(painel.tocando and painel.botoes["Tocar"].legenda == "Pausar", "e toca sozinho")
+	conferir(painel.titulo.text == "A IA venceu por xeque-mate", "o título")
+	conferir(painel.titulo.get_theme_color("font_color") == Tema.VERMELHO, "derrota em vermelho")
+	conferir(painel.posicao.text == "Início · 4 lances" and painel.barra.max_value == 4.0, "a barra e a posição")
+	conferir(painel.botoes["Voltar"].disabled and not painel.botoes["Avancar"].disabled, "no início, só para a frente")
+	conferir(painel.estrela.visible and not painel.estrela.get_meta("favorita"), "a estrela vazia")
+	painel._process(PainelReplay.ESPERA_INICIAL_S + 0.01)
+	conferir(idas[-1] == [1, true] and painel.indice == 1, "tocando, anda um lance animado")
+	painel.esperando = true
+	painel._process(5.0)
+	conferir(painel.indice == 1, "espera as peças pararem")
+	painel.esperando = false
+	painel.velocidade = 4.0
+	painel._process(PainelReplay.INTERVALO_S / 4.0 + 0.01)
+	conferir(painel.indice == 2 and painel.posicao.text == "Lance 2 de 4", "4×: o próximo vem antes")
+	conferir(painel.lances.destacado() == "e5", "o lance atual em destaque")
+	painel.avancar()
+	conferir(not painel.tocando and idas[-1] == [3, true], "avançar pausa e anima o lance")
+	painel.voltar()
+	conferir(idas[-1] == [2, false], "voltar vai direto")
+	painel.ir(0)
+	painel.ir(4, true)
+	conferir(idas[-1] == [4, false], "pulo longe não anima")
+	conferir(painel.botoes["Fim"].disabled and painel.posicao.text == "Lance 4 de 4", "no fim")
+	painel.alternar()
+	conferir(painel.indice == 0 and painel.tocando, "tocar no fim recomeça")
+	painel.lances.escolheu.emit(2)
+	conferir(painel.indice == 2 and not painel.tocando, "clicar num lance vai até ele")
+	painel.barra.value_changed.emit(3.0)  # o arrasto do mouse
+	conferir(painel.indice == 3 and painel.barra.value == 3.0, "a barra também")
+	var n_idas := idas.size()
+	painel.abrir(_replay_de_exemplo({"favorita": true}))
+	conferir(idas.size() == n_idas and painel.indice == 3, "a estrela mudou: o replay continua onde estava")
+	conferir(painel.estrela.get_meta("favorita"), "a estrela cheia")
+	painel.estrela.pressed.emit()
+	painel.fechar.pressed.emit()
+	conferir(comandos == [["marcar_replay", {"id": 7, "favorita": false}], ["fechar_replay", {}]], "comandos do replay: %s" % [comandos])
+	conferir(comandos[0][1]["id"] is int, "o id vai como inteiro")
+	painel.abrir(_replay_de_exemplo({"origem": "fim", "id": null}))
+	conferir(not painel.estrela.visible and painel.indice == 0, "da tela de fim antes da análise: sem estrela, do início")
+	painel.ir(2)
+	painel.abrir(_replay_de_exemplo({"origem": "fim", "id": 9.0}))
+	conferir(painel.estrela.visible and painel.indice == 2, "a análise gravou: a estrela aparece e o replay segue onde estava")
+	conferir(PainelReplay.texto_da_posicao(0, 1) == "Início · 1 lance", "um lance só")
+	painel.free()
+
+	# A lista de replays
+	var tela := TelaReplays.new()
+	comandos = _gravar(tela)
+	var item := {
+		"id": 3.0, "data": "11/12/2026 20:15", "desfecho": "vitoria", "texto": "Você venceu",
+		"cor_jogador": "pretas", "ia": "IA nível 2 (Casual)", "lances": 23, "abertura": "", "favorita": false,
+	}
+	var favorita := item.merged({"id": 5.0, "favorita": true, "abertura": "Defesa Siciliana", "lances": 1}, true)
+	tela.mostrar({"carregando": true, "erro": null})
+	conferir(tela.aviso.visible and tela.aviso.text == "Lendo as partidas..." and not tela.rolagem.visible, "lendo")
+	var dados := {"carregando": false, "erro": null, "perfil": "Ana", "itens": [favorita, item]}
+	tela.mostrar(dados)
+	conferir(tela.cartoes().size() == 2 and not tela.aviso.visible and tela.perfil.text == "Ana", "duas partidas")
+	var primeira: Control = tela.cartoes()[0]
+	conferir((primeira.find_child("Detalhes", true, false) as Label).text == "Você de pretas · IA nível 2 (Casual) · 1 lance", "os detalhes")
+	conferir((primeira.find_child("Abertura", true, false) as Label).text == "Defesa Siciliana", "a abertura")
+	conferir(tela.cartoes()[1].find_child("Abertura", true, false) == null, "sem abertura, sem a linha")
+	conferir((primeira.find_child("Estrela", true, false) as Button).get_meta("favorita"), "a estrela da favorita")
+	(primeira.find_child("Assistir", true, false) as Button).pressed.emit()
+	(tela.cartoes()[1].find_child("Estrela", true, false) as Button).pressed.emit()
+	tela.fechar.pressed.emit()
+	conferir(comandos == [["abrir_replay", {"id": 5}], ["marcar_replay", {"id": 3, "favorita": true}], ["fechar_replays", {}]], "comandos da lista: %s" % [comandos])
+	(tela.filtro.fila.get_child(1) as Button).pressed.emit()
+	conferir(tela.mostrando == "favoritas" and tela.cartoes().size() == 1, "o filtro das favoritas")
+	conferir(comandos.size() == 3, "o filtro é só da tela")
+	dados["itens"] = [item]
+	tela.mostrar(dados)
+	conferir(tela.aviso.visible and tela.aviso.text == TelaReplays.SEM_FAVORITAS, "sem favoritas")
+	(tela.filtro.fila.get_child(0) as Button).pressed.emit()
+	conferir(tela.cartoes().size() == 1, "todas de novo")
+	dados["itens"] = []
+	tela.mostrar(dados)
+	conferir(tela.aviso.text == TelaReplays.SEM_PARTIDAS, "sem partidas")
+	tela.mostrar(dados, {"carregando": true, "erro": null})
+	conferir(tela.aviso.text == "Abrindo o replay...", "abrindo")
+	tela.mostrar(dados, {"carregando": false, "erro": "Não deu para abrir o replay: x"})
+	conferir(tela.aviso.text.begins_with("Não deu"), "o erro ao abrir")
+	conferir(TelaReplays.itens_filtrados([item, favorita], "favoritas") == [favorita], "filtrar")
+	tela.free()

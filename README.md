@@ -52,7 +52,9 @@ xadrez-godot --nivel 2 --cor brancas --captura tela.png --cliques e2,e4,dica
 
 Na primeira vez ele prepara o projeto Godot (leva um minuto). Fechar a janela fecha tudo.
 
-Clique na peça e depois no destino. As cores dos destinos: lima é lance normal, vermelho é captura, violeta é roque e âmbar é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro, ou a tecla V), Som e Encerrar. As falas da IA e as explicações do tutor aparecem no balão, embaixo, e somem depois do tempo de ler. No fim da partida, a tela mostra a análise do Stockfish, oferece o resumo explicado e um botão para abrir a partida no Lichess.
+Clique na peça e depois no destino. As cores dos destinos: lima é lance normal, vermelho é captura, violeta é roque e âmbar é promoção. O botão direito do mouse gira a câmera e a roda dá zoom. O painel da direita tem Dica, Explicar, Desfazer, Virar (o tabuleiro, ou a tecla V), Som e Encerrar. As falas da IA e as explicações do tutor aparecem no balão, embaixo, e somem depois do tempo de ler. No fim da partida, um anúncio grande (Xeque-mate!, Empate...) aparece sobre o tabuleiro, e depois a tela mostra a análise do Stockfish, oferece o resumo explicado e um botão para abrir a partida no Lichess. O **Ver tabuleiro** esconde essa tela para olhar a posição final com a câmera (Esc volta).
+
+**Replays:** toda partida fica guardada (o PGN tem uns 3 KB), então dá para rever qualquer uma. O botão Replay, na tela de fim, mostra a partida que acabou; o botão Replays, na tela inicial, lista as partidas do perfil, e a estrela guarda as favoritas (com o filtro Favoritas). O replay toca sozinho, em 1×, 2× ou 4×; os lances da lista e a barra levam a qualquer posição; as setas andam um lance, o espaço toca e pausa, Home e End vão ao começo e ao fim, e Esc fecha. Aberto pela lista, ele começa olhando de cima; a câmera gira à vontade nos dois.
 
 O botão no alto, ao lado do painel da direita (ou a tecla P), esconde o painel e deixa o tabuleiro no meio da tela; ele volta sozinho no fim da partida.
 

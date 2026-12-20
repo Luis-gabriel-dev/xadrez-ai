@@ -117,6 +117,10 @@ _MIGRACOES = [
         PRIMARY KEY (licao_id, modelo)
     );
     """,
+    # 5: partidas favoritas (a estrela da lista de replays).
+    """
+    ALTER TABLE partidas ADD COLUMN favorita INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 
@@ -137,6 +141,7 @@ def _partida_gravada(r: sqlite3.Row) -> PartidaGravada:
         modo=r["modo"],
         cor_ia=chess.WHITE if r["cor_ia"] == "brancas" else chess.BLACK,
         pgn=r["pgn"],
+        favorita=bool(r["favorita"]),
     )
 
 
@@ -231,6 +236,8 @@ class PartidaGravada:
     modo: str
     cor_ia: chess.Color
     pgn: str
+    favorita: bool = False
+    """Marcada com a estrela na lista de replays."""
 
 
 @dataclass(frozen=True)
@@ -326,16 +333,26 @@ class Memoria:
     def partidas(self) -> list[PartidaGravada]:
         """Todas as partidas gravadas, da mais antiga para a mais nova."""
         linhas = self._con.execute(
-            "SELECT id, data, resultado, nivel, modo, cor_ia, pgn FROM partidas ORDER BY id"
+            "SELECT id, data, resultado, nivel, modo, cor_ia, pgn, favorita FROM partidas"
+            " ORDER BY id"
         ).fetchall()
         return [_partida_gravada(r) for r in linhas]
 
     def partida(self, partida_id: int) -> PartidaGravada | None:
         r = self._con.execute(
-            "SELECT id, data, resultado, nivel, modo, cor_ia, pgn FROM partidas WHERE id = ?",
+            "SELECT id, data, resultado, nivel, modo, cor_ia, pgn, favorita FROM partidas"
+            " WHERE id = ?",
             (partida_id,),
         ).fetchone()
         return _partida_gravada(r) if r else None
+
+    def marcar_favorita(self, partida_id: int, favorita: bool) -> bool:
+        """Põe ou tira a estrela da partida. Devolve False se ela não existe."""
+        with self._con:
+            cur = self._con.execute(
+                "UPDATE partidas SET favorita = ? WHERE id = ?", (int(favorita), partida_id)
+            )
+        return cur.rowcount > 0
 
     # ------------------------------------------------------------------ erros
 

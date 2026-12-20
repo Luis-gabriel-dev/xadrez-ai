@@ -2,8 +2,8 @@ extends SceneTree
 ## A cena principal de verdade, sem janela, joga contra um servidor Python pela interface:
 ##   godot --headless --path godot --script res://testes/teste_conexao.gd -- --porta N
 ## O pytest (tests/godot/) sobe o servidor com a IA roteirizada para responder 1... e5.
-## Jogar, Encerrar e Nova partida são os botões da interface; o clique em e2 passa pelo
-## raio da câmera, como o do mouse.
+## Jogar, Encerrar, Replay e Nova partida são os botões da interface; o clique em e2 passa
+## pelo raio da câmera, como o do mouse. No fim, o replay da partida e a lista de replays.
 
 const LIMITE_S := 30.0
 
@@ -86,6 +86,31 @@ func _process(_delta: float) -> bool:
 				if not principal.painel.botoes["Dica"].disabled:
 					return _falhar("no fim, os botões da partida ficam desligados")
 				print("OK: fim: " + principal.tela_fim.titulo.text)
+				principal.tela_fim.replay.pressed.emit()
+				passo = 10
+		10:
+			# O replay da tela de fim: as três posições, no lugar do painel e da tela de fim.
+			if principal.em_replay and not principal.animacoes.ocupada():
+				var replay := principal.painel_replay
+				if replay.quadros.size() != 3 or principal.painel.visible or principal.tela_fim.visible:
+					return _falhar("o replay devia tomar a tela com 3 posições (%d)" % replay.quadros.size())
+				replay.botoes["Fim"].pressed.emit()
+				passo = 11
+		11:
+			var letras := principal.pecas.letras()
+			if not principal.animacoes.ocupada() and letras.get("e4") == "P" and letras.get("e5") == "p":
+				principal.painel_replay.botoes["Inicio"].pressed.emit()
+				if principal.pecas.letras().get("e2") != "P" or principal.pecas.letras().has("e4"):
+					return _falhar("o Início do replay devia voltar à posição inicial")
+				print("OK: replay da partida")
+				principal.painel_replay.fechar.pressed.emit()
+				passo = 12
+		12:
+			if not principal.em_replay and p.get("fim") is Dictionary:
+				if not principal.tela_fim.visible or not principal.painel.visible:
+					return _falhar("fechado o replay, a tela de fim e o painel voltam")
+				if principal.pecas.letras().get("e4") != "P":
+					return _falhar("fechado o replay, o tabuleiro volta à posição da partida")
 				principal.tela_fim.nova.pressed.emit()
 				passo = 5
 		5:
@@ -93,6 +118,30 @@ func _process(_delta: float) -> bool:
 				if not principal.tela_inicial.visible or principal.tela_fim.visible:
 					return _falhar("Nova partida devia voltar à tela inicial")
 				print("OK: nova partida")
+				principal.tela_inicial.replays.pressed.emit()
+				passo = 13
+		13:
+			var lista = principal.estado.get("replays")
+			if lista is Dictionary and not lista.get("carregando"):
+				var cartoes := principal.tela_replays.cartoes()
+				if not principal.tela_replays.visible or cartoes.size() != 1:
+					return _falhar("a lista de replays devia mostrar a partida (%d)" % cartoes.size())
+				(cartoes[0].find_child("Assistir", true, false) as Button).pressed.emit()
+				passo = 14
+		14:
+			if principal.em_replay:
+				if principal.tela_replays.visible or principal.tela_inicial.visible:
+					return _falhar("o replay da lista esconde a lista e a tela inicial")
+				if principal.camera.elevacao != Principal.ELEVACAO_REPLAY:
+					return _falhar("o replay da lista olha de cima")
+				print("OK: replay da lista")
+				principal.conexao.enviar("fechar_replay")
+				passo = 15
+		15:
+			if not principal.em_replay and principal.tela_replays.visible:
+				if principal.camera.elevacao == Principal.ELEVACAO_REPLAY:
+					return _falhar("fechado o replay, a câmera volta")
+				principal.tela_replays.fechar.pressed.emit()
 				principal.conexao.enviar("sair")
 				passo = 6
 		6:

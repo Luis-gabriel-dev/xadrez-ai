@@ -105,7 +105,9 @@ def argumentos_da_tela(parser: argparse.ArgumentParser) -> None:
         "desfazer, virar, som, encerrar, dama/torre/bispo/cavalo (promoção), sim, nao "
         "(aviso), resumo, nova, jogar, perfil=NOME (na tela inicial), progresso, "
         "fechar_progresso, painel (esconde ou mostra o painel), perfis (abre a lista de "
-        "perfis), minimizar e voltar (a tela de fim)",
+        "perfis), minimizar e voltar (a tela de fim), replays, fechar_replays, todas, "
+        "favoritas, assistir e estrela_lista (a lista de replays), replay (o da tela de fim), "
+        "avancar, recuar, inicio, final, tocar, estrela e fechar_replay (no replay)",
     )
 
 

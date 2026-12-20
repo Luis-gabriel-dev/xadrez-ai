@@ -31,9 +31,9 @@ def erro(lance="d1d5", perda=500, categoria="erro_grave", tipo="peca_pendurada",
 
 
 def test_migracao_cria_tabelas_e_versao(mem):
-    assert mem.versao == 4
+    assert mem.versao == 5
     mem.migrar()  # rodar de novo não faz nada
-    assert mem.versao == 4
+    assert mem.versao == 5
 
 
 def test_banco_em_arquivo_persiste(tmp_path):
@@ -139,10 +139,11 @@ def test_migra_banco_da_versao_1_sem_perder_dados(tmp_path):
     con.commit()
     con.close()
     with Memoria(caminho) as mem:
-        assert mem.versao == 4
+        assert mem.versao == 5
         [e] = mem.erros_na_posicao("k1")
         assert e.lance == M("d1d5") and e.resposta is None
         assert mem.lances_da_partida(1) == []
+        assert mem.partida(1).favorita is False  # a partida antiga entra sem estrela
 
 
 def test_resposta_do_adversario_fica_guardada(mem):
@@ -227,3 +228,14 @@ def test_vetores_das_licoes_por_modelo(mem):
     mem.guardar_vetor_licao(a, "bge-m3", [1.0, 0.0, 0.0])  # refazer troca o antigo
     assert mem.vetores_licoes("bge-m3") == {a: [1.0, 0.0, 0.0]}
     assert mem.vetores_licoes("nenhum") == {}
+
+
+def test_marcar_partida_favorita(mem):
+    p1, p2 = nova_partida(mem), nova_partida(mem)
+    assert mem.partida(p1).favorita is False
+    assert mem.marcar_favorita(p1, True) is True
+    assert mem.partida(p1).favorita is True
+    assert [p.favorita for p in mem.partidas()] == [True, False]
+    assert mem.marcar_favorita(p1, False) is True
+    assert mem.partida(p1).favorita is False and mem.partida(p2).favorita is False
+    assert mem.marcar_favorita(999, True) is False

@@ -63,7 +63,8 @@ def test_animacoes_quadro_a_quadro(importado):
 
 
 def test_cena_principal_joga_com_o_servidor(importado, tmp_path):
-    """Jogar, 1. e4 e5 pelo raio da câmera, Encerrar, a tela de fim e Nova partida."""
+    """Jogar, 1. e4 e5 pelo raio da câmera, Encerrar, a tela de fim, o replay dela, Nova
+    partida e o replay pela lista."""
     servidor = criar_servidor(tmp_path, "e7e5")
 
     async def roteiro():
@@ -87,7 +88,9 @@ def test_cena_principal_joga_com_o_servidor(importado, tmp_path):
     assert codigo == 0, texto
     assert "OK: 1. e4 e5 na cena" in texto
     assert "OK: fim:" in texto
+    assert "OK: replay da partida" in texto
     assert "OK: nova partida" in texto
+    assert "OK: replay da lista" in texto
     assert "SCRIPT ERROR" not in texto
     # Encerrada pelo botão, a partida foi gravada com os dois lances.
     pgns = list(tmp_path.rglob("*.pgn"))

@@ -21,6 +21,7 @@ var cartao_resumo: PanelContainer
 var botao_resumo: Button
 var botao_lichess: Button
 var progresso: Button
+var replay: Button
 var nova: Button
 var sair: Button
 var caixa: PanelContainer
@@ -62,6 +63,14 @@ func _init() -> void:
 	titulo = Tema.rotulo("", 30, Tema.TEXTO, 300)
 	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	topo.add_child(titulo)
+	# No alto, os dois jeitos de olhar o tabuleiro: rever a partida e ver a posição final.
+	replay = Tema.botao("Replay", "normal", "film")
+	replay.name = "Replay"
+	replay.tooltip_text = "Rever a partida lance a lance"
+	replay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	replay.custom_minimum_size.y = 40
+	replay.pressed.connect(func(): comando.emit("abrir_replay", {}))
+	topo.add_child(replay)
 	botao_minimizar = Tema.botao("Ver tabuleiro", "normal", "minimize-2")
 	botao_minimizar.name = "Minimizar"
 	botao_minimizar.tooltip_text = "Esconde esta tela para ver a posição final (Esc volta)"
@@ -89,7 +98,7 @@ func _init() -> void:
 	linha.alignment = BoxContainer.ALIGNMENT_CENTER
 	linha.add_theme_constant_override("separation", 10)
 	coluna.add_child(linha)
-	botao_resumo = Tema.botao("Ver resumo explicado", "normal", "graduation-cap")
+	botao_resumo = Tema.botao("Resumo explicado", "normal", "graduation-cap")
 	botao_resumo.name = "Resumo"
 	botao_resumo.pressed.connect(func(): comando.emit("resumo", {}))
 	botao_lichess = Tema.botao("Abrir no Lichess", "normal", "book-open")
@@ -152,6 +161,8 @@ func mostrar(fim: Dictionary) -> void:
 	# Só depois da análise: o gráfico já traz a partida que acabou.
 	progresso.disabled = fim.get("analisando", false)
 	botao_lichess.visible = fim.get("pode_abrir_lichess", false)
+	# Sem lances, não há o que rever (o mesmo vale para o Lichess).
+	replay.visible = botao_lichess.visible
 	var linhas = fim.get("resumo")
 	if fim.get("preparando_resumo"):
 		resumo.text = "Preparando o resumo..."

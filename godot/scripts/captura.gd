@@ -11,7 +11,10 @@ extends Node
 ## perfil=NOME, os da tela inicial; progresso e fechar_progresso abrem e fecham o
 ## progresso da IA (pela tela inicial ou pela de fim); painel esconde ou mostra o painel;
 ## perfis abre a lista de perfis da tela inicial; minimizar e voltar minimizam e trazem de
-## volta a tela de fim.
+## volta a tela de fim. Replays: replays abre a lista (tela inicial) e fechar_replays a
+## fecha; favoritas e todas trocam o filtro; assistir e estrela_lista são os da primeira
+## linha; replay é o da tela de fim; no replay, avancar, recuar, inicio, final e tocar
+## são os botões de andar, estrela é a estrela e fechar_replay o Fechar.
 
 ## Pausa depois de cada ação, para o servidor responder.
 const PAUSA_S := 0.5
@@ -81,9 +84,10 @@ static func _acoes(texto: String) -> Array[String]:
 static func ocupado(estado: Dictionary) -> bool:
 	if estado.is_empty():
 		return true
-	var prog = estado.get("progresso")
-	if prog is Dictionary and prog.get("carregando"):
-		return true
+	for campo in ["progresso", "replays", "replay"]:
+		var aberto = estado.get(campo)
+		if aberto is Dictionary and aberto.get("carregando"):
+			return true
 	if estado.get("tela") != "partida" or not estado.get("partida") is Dictionary:
 		return false
 	var p: Dictionary = estado["partida"]
@@ -156,6 +160,29 @@ func fazer(acao: String) -> bool:
 			return _apertar(principal.botao_painel, acao)
 		"perfis":
 			return _apertar(principal.tela_inicial.perfil.botao, acao)
+		"replays":
+			return _apertar(principal.tela_inicial.replays, acao)
+		"fechar_replays":
+			return _apertar(principal.tela_replays.fechar, acao)
+		"favoritas", "todas":
+			var botao := principal.tela_replays.filtro.fila.get_child(0 if acao == "todas" else 1)
+			return _apertar(botao as Button, acao)
+		"assistir", "estrela_lista":
+			var cartoes := principal.tela_replays.cartoes()
+			if cartoes.is_empty():
+				print("[captura] %s: a lista de replays está vazia" % acao)
+				return false
+			var nome := "Assistir" if acao == "assistir" else "Estrela"
+			return _apertar(cartoes[0].find_child(nome, true, false) as Button, acao)
+		"replay":
+			return _apertar(principal.tela_fim.replay, acao)
+		"avancar", "recuar", "inicio", "final", "tocar":
+			var nomes := {"avancar": "Avancar", "recuar": "Voltar", "inicio": "Inicio", "final": "Fim", "tocar": "Tocar"}
+			return _apertar(principal.painel_replay.botoes[nomes[acao]], acao)
+		"estrela":
+			return _apertar(principal.painel_replay.estrela, acao)
+		"fechar_replay":
+			return _apertar(principal.painel_replay.fechar, acao)
 	if e_casa(acao):
 		return _clicar_na_casa(acao)
 	print("[captura] ação desconhecida: %s" % acao)

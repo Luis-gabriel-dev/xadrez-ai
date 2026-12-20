@@ -368,3 +368,137 @@ def test_anuncio_do_fim(motivo, vencedor, titulo, subtitulo, tipo):
     resultado = {chess.WHITE: "1-0", chess.BLACK: "0-1", None: "1/2-1/2"}[vencedor]
     a = anuncio_do_fim(FimDeJogo(MotivoFim[motivo], vencedor, resultado), chess.WHITE)
     assert a["titulo"] == titulo and a["subtitulo"].startswith(subtitulo) and a["tipo"] == tipo
+
+
+# ---------------------------------------------------------------------- replays
+
+
+def _gravar_partida(mem: Memoria, *sans: str, cor_ia=chess.BLACK, data="2026-12-10T09:05:00"):
+    from xadrez3d.core.partida import Partida
+
+    p = Partida()
+    for san in sans:
+        p.fazer_lance(p.tabuleiro.parse_san(san))
+    fim = p.fim()
+    return mem.registrar_partida(
+        pgn=p.pgn(),
+        resultado=fim.resultado if fim else "*",
+        nivel=2,
+        modo="fixo",
+        cor_ia=cor_ia,
+        data=data,
+    )
+
+
+def test_lista_de_replays_e_estrela(criar):
+    s = criar()
+    mem = s.jogo.sessao.memoria
+    _gravar_partida(mem, "e4", "e5", "Nf3")
+    mate = _gravar_partida(mem, "f3", "e5", "g4", "Qh4#", data="2026-12-11T20:15:42")
+    assert ler(s)["replays"] is None and s.estado()["replay"] is None
+
+    s.comando({"comando": "ver_replays"})
+    assert ler(s)["replays"] == {"carregando": True, "erro": None}
+    s.jogo.tarefas.esperar()
+    s.atualizar()
+    lista = ler(s)["replays"]
+    assert lista["carregando"] is False and lista["perfil"] == s.jogo.perfil.nome
+    assert [i["id"] for i in lista["itens"]] == [mate, 1]  # a mais nova antes
+    assert lista["itens"][0] == {
+        "id": mate,
+        "data": "11/12/2026 20:15",
+        "desfecho": "derrota",
+        "texto": "A IA venceu",
+        "cor_jogador": "brancas",
+        "ia": "IA nível 2 (Casual)",
+        "lances": 2,
+        "abertura": lista["itens"][0]["abertura"],
+        "favorita": False,
+    }
+
+    enviar(s, "marcar_replay", id=1, favorita=True)
+    assert ler(s)["replays"]["itens"][1]["favorita"] is True  # na hora, sem reordenar
+    assert mem.partida(1).favorita is True
+    enviar(s, "ver_replays")
+    assert [i["id"] for i in ler(s)["replays"]["itens"]] == [1, mate]  # favorita antes
+
+    enviar(s, "fechar_replays")
+    assert ler(s)["replays"] is None
+
+
+def test_abrir_replay_da_lista(criar):
+    s = criar()
+    mate = _gravar_partida(s.jogo.sessao.memoria, "f3", "e5", "g4", "Qh4#")
+    enviar(s, "ver_replays")
+    s.comando({"comando": "abrir_replay", "id": mate})
+    assert ler(s)["replay"] == {"carregando": True, "erro": None}
+    s.jogo.tarefas.esperar()
+    s.atualizar()
+    r = ler(s)["replay"]
+    assert r["origem"] == "lista" and r["id"] == mate and r["favorita"] is False
+    assert r["titulo"] == "A IA venceu por xeque-mate" and r["desfecho"] == "derrota"
+    assert r["detalhes"] == "10/12/2026 09:05 · Você de brancas · IA nível 2 (Casual)"
+    assert r["historico"] == ["1. f3 e5", "2. g4 Qh4#"]
+    q = r["quadros"]
+    assert len(q) == 5
+    assert q[0] == {"fen": chess.STARTING_FEN, "ultimo_lance": None, "xeque": None, "som": None}
+    assert q[1]["ultimo_lance"]["movimentos"] == [["f2", "f3"]] and q[1]["som"] == "lance"
+    assert q[4]["xeque"] == "e1" and q[4]["som"] == "xeque"
+    assert q[4]["ultimo_lance"]["san"] == "Qh4#"
+
+    enviar(s, "marcar_replay", id=mate, favorita=True)
+    assert ler(s)["replay"]["favorita"] is True
+    enviar(s, "fechar_replay")
+    e = ler(s)
+    assert e["replay"] is None and e["replays"] is not None  # volta para a lista
+
+    enviar(s, "abrir_replay", id=999)
+    assert ler(s)["replay"]["erro"].startswith("Não deu para abrir o replay")
+    enviar(s, "jogar")
+    e = ler(s)
+    assert e["replay"] is None and e["replays"] is None
+
+
+def test_replay_da_partida_que_acabou(criar):
+    s = criar("e7e5", "b8c6", "g8f6")
+    enviar(s, "jogar")
+    with pytest.raises(ErroDeComando, match="depois do fim"):
+        s.comando({"comando": "abrir_replay"})
+    with pytest.raises(ErroDeComando, match="não vale na tela partida"):
+        s.comando({"comando": "ver_replays"})
+    for casa in ("e2", "e4", "f1", "c4", "d1", "h5", "h5"):
+        enviar(s, "clicar", casa=casa)
+    s.comando({"comando": "clicar", "casa": "f7"})  # mate: a análise vai para a fila
+    s.comando({"comando": "abrir_replay"})  # antes da análise: ainda sem a estrela
+    r = s.estado()["replay"]
+    assert r["origem"] == "fim" and r["id"] is None
+    assert r["titulo"] == "Você venceu por xeque-mate" and len(r["quadros"]) == 8
+    assert r["historico"][-1] == "4. Qxf7#"
+    s.jogo.tarefas.esperar()
+    s.atualizar()
+    r = ler(s)["replay"]
+    assert r["id"] == s.jogo.sessao.ultima_partida_id is not None  # gravada: ganha a estrela
+    enviar(s, "marcar_replay", id=r["id"], favorita=True)
+    assert s.jogo.sessao.memoria.partida(r["id"]).favorita is True
+    enviar(s, "fechar_replay")
+    assert ler(s)["replay"] is None
+    enviar(s, "abrir_replay")
+    enviar(s, "nova_partida")
+    assert ler(s)["replay"] is None
+
+
+@pytest.mark.parametrize(
+    "campos,erro",
+    [({}, "'id'"), ({"id": "3"}, "'id'"), ({"id": True}, "'id'"), ({"id": 1}, "'favorita'")],
+)
+def test_marcar_replay_invalido(criar, campos, erro):
+    with pytest.raises(ErroDeComando, match=erro):
+        criar().comando({"comando": "marcar_replay", **campos})
+
+
+def test_estrela_de_partida_que_nao_existe_volta(criar):
+    s = criar()
+    enviar(s, "ver_replays")
+    s.replays["itens"].append({"id": 42, "favorita": False})
+    enviar(s, "marcar_replay", id=42, favorita=True)
+    assert s.replays["itens"][-1]["favorita"] is False

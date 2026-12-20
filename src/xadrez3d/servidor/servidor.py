@@ -17,6 +17,7 @@ from xadrez3d.aplicacao import perfis
 from xadrez3d.aplicacao.exportar import url_lichess
 from xadrez3d.aplicacao.jogo import OPCOES_RELOGIO, Escolhas, Jogo, opcoes_de_nivel
 from xadrez3d.aplicacao.progresso import dados_do_progresso
+from xadrez3d.aplicacao.replay import lista_de_replays, replay_da_gravada, replay_do_tabuleiro
 from xadrez3d.servidor import estado
 
 VERSAO_PROTOCOLO = 1
@@ -33,6 +34,13 @@ def _casa(valor: Any) -> chess.Square | None:
         return chess.parse_square(str(valor))
     except ValueError:
         raise ErroDeComando(f"casa inválida: {valor!r}") from None
+
+
+def _id_da_partida(msg: dict[str, Any]) -> int:
+    valor = msg.get("id")
+    if not isinstance(valor, int) or isinstance(valor, bool):
+        raise ErroDeComando("o replay precisa do 'id' da partida (um inteiro)")
+    return valor
 
 
 class Servidor:
@@ -56,6 +64,12 @@ class Servidor:
         self.progresso: dict[str, Any] | None = None
         """A tela de progresso da IA, aberta por cima da tela atual, ou None."""
         self._pedido_progresso = 0
+        self.replays: dict[str, Any] | None = None
+        """A lista de replays do perfil, aberta por cima da tela inicial, ou None."""
+        self.replay: dict[str, Any] | None = None
+        """O replay aberto (da lista ou da tela de fim), ou None."""
+        self._pedido_replays = 0
+        self._pedido_replay = 0
         self.versao = 0
         self._ultimo: str | None = None
         self._sons: list[str] = []
@@ -78,6 +92,8 @@ class Servidor:
 
     def estado(self) -> dict[str, Any]:
         """O estado inteiro agora (sem a versão e os sons, que dependem do envio)."""
+        self._completar_replay()
+        extras = {"progresso": self.progresso, "replays": self.replays, "replay": self.replay}
         if self.jogo.controlador is None:
             return {
                 "tela": "inicial",
@@ -85,14 +101,20 @@ class Servidor:
                     self.jogo.config_base, self.escolhas, self.erro_inicial
                 ),
                 "partida": None,
-                "progresso": self.progresso,
-            }
+            } | extras
         return {
             "tela": "partida",
             "inicial": None,
             "partida": estado.estado_partida(self.jogo.controlador),
-            "progresso": self.progresso,
-        }
+        } | extras
+
+    def _completar_replay(self) -> None:
+        """O replay aberto na tela de fim ganha a estrela quando a análise grava a partida."""
+        c, r = self.jogo.controlador, self.replay
+        if c is None or r is None or r.get("origem") != "fim" or r.get("id") is not None:
+            return
+        if not c.analisando and self.jogo.sessao.ultima_partida_id is not None:
+            r["id"] = self.jogo.sessao.ultima_partida_id
 
     def reenviar(self) -> None:
         """A próxima `mensagem()` vem mesmo sem mudança (uma tela acabou de conectar)."""
@@ -178,6 +200,7 @@ class Servidor:
     def _jogar(self, msg: dict[str, Any] | None = None) -> None:
         self.erro_inicial = None
         self._fechar_progresso()
+        self._fechar_replays()
         self.jogo.criar_partida(self.escolhas).iniciar()
 
     # partida
@@ -203,6 +226,7 @@ class Servidor:
         self.escolhas = self.jogo.escolhas_da_partida()
         self.jogo.controlador = None
         self._fechar_progresso()
+        self._fechar_replay()
 
     def _lichess(self, msg: dict[str, Any]) -> None:
         c = self._c()
@@ -244,12 +268,124 @@ class Servidor:
         self.progresso = None
         self._pedido_progresso += 1  # um pedido que ainda não voltou fica sem efeito
 
+    # replays
+
+    def _ver_replays(self, msg: dict[str, Any] | None = None) -> None:
+        """Abre a lista das partidas gravadas do perfil escolhido (lida na thread de
+        trabalho, como o progresso)."""
+        self.jogo.trocar_perfil(self.escolhas.perfil)
+        self._pedido_replays += 1
+        pedido = self._pedido_replays
+        memoria = self.jogo.sessao.memoria
+        perfil = self.jogo.perfil.nome
+        self.replays = dict(estado.CARREGANDO)
+
+        def pronto(itens) -> None:
+            if pedido == self._pedido_replays:
+                self.replays = estado.estado_replays(itens, perfil)
+
+        def falhou(erro: BaseException) -> None:
+            if pedido == self._pedido_replays:
+                self.replays = {
+                    "carregando": False,
+                    "erro": f"Não deu para ler as partidas: {erro}",
+                }
+
+        self.jogo.tarefas.enviar(lambda: lista_de_replays(memoria.partidas()), pronto, falhou)
+
+    def _fechar_replays(self, msg: dict[str, Any] | None = None) -> None:
+        self.replays = None
+        self._pedido_replays += 1
+        self._fechar_replay()
+
+    def _abrir_replay(self, msg: dict[str, Any]) -> None:
+        """Na tela inicial, a partida `id` da lista; na partida, a que acabou de terminar."""
+        c = self.jogo.controlador
+        if c is not None:
+            if not c.encerrada:
+                raise ErroDeComando("o replay abre depois do fim da partida")
+            if not c.partida.lances:
+                raise ErroDeComando("a partida não tem lances")
+            self._pedido_replay += 1
+            self.replay = estado.estado_replay(self._replay_da_partida(), "fim")
+            return
+        partida_id = _id_da_partida(msg)
+        self._pedido_replay += 1
+        pedido = self._pedido_replay
+        memoria = self.jogo.sessao.memoria
+        self.replay = dict(estado.CARREGANDO)
+
+        def ler():
+            gravada = memoria.partida(partida_id)
+            if gravada is None:
+                raise LookupError(f"a partida {partida_id} não existe")
+            return replay_da_gravada(gravada)
+
+        def pronto(replay) -> None:
+            if pedido == self._pedido_replay:
+                self.replay = estado.estado_replay(replay, "lista")
+
+        def falhou(erro: BaseException) -> None:
+            if pedido == self._pedido_replay:
+                self.replay = {"carregando": False, "erro": f"Não deu para abrir o replay: {erro}"}
+
+        self.jogo.tarefas.enviar(ler, pronto, falhou)
+
+    def _replay_da_partida(self):
+        c = self.jogo.controlador
+        return replay_do_tabuleiro(
+            c.partida.tabuleiro,
+            c.cor_jogador,
+            resultado=c.fim.resultado if c.fim else "*",
+            motivo=c.fim.motivo.value if c.fim else "",
+            data=c.partida.inicio.isoformat(timespec="seconds"),
+            nivel=c.forca.nivel,
+            modo=c.forca.modo,
+            abertura=c.abertura,
+        )
+
+    def _fechar_replay(self, msg: dict[str, Any] | None = None) -> None:
+        self.replay = None
+        self._pedido_replay += 1
+
+    def _marcar_replay(self, msg: dict[str, Any]) -> None:
+        """Põe ou tira a estrela. A tela muda na hora; o banco grava na thread de trabalho
+        (e, se não der, a estrela volta)."""
+        partida_id = _id_da_partida(msg)
+        favorita = msg.get("favorita")
+        if not isinstance(favorita, bool):
+            raise ErroDeComando("marcar_replay precisa de 'favorita' (true ou false)")
+        self._pintar_favorita(partida_id, favorita)
+        memoria = self.jogo.sessao.memoria
+
+        def pronto(existia: bool) -> None:
+            if not existia:
+                self._pintar_favorita(partida_id, not favorita)
+
+        self.jogo.tarefas.enviar(
+            lambda: memoria.marcar_favorita(partida_id, favorita),
+            pronto,
+            lambda _erro: self._pintar_favorita(partida_id, not favorita),
+        )
+
+    def _pintar_favorita(self, partida_id: int, favorita: bool) -> None:
+        for item in (self.replays or {}).get("itens", []):
+            if item["id"] == partida_id:
+                item["favorita"] = favorita
+        if self.replay is not None and self.replay.get("id") == partida_id:
+            self.replay["favorita"] = favorita
+
     _INICIAL: dict[str, Callable[[Servidor, dict[str, Any]], None]] = {
         "escolher": _escolher,
         "criar_perfil": _criar_perfil,
         "jogar": _jogar,
         "ver_progresso": _ver_progresso,
         "fechar_progresso": _fechar_progresso,
+        "ver_replays": _ver_replays,
+        "fechar_replays": _fechar_replays,
+        "abrir_replay": _abrir_replay,
+        "fechar_replay": _fechar_replay,
+        "marcar_replay": _marcar_replay,
     }
     _PARTIDA: dict[str, Callable[[Servidor, dict[str, Any]], None]] = {
         "clicar": _clicar,
@@ -265,4 +401,7 @@ class Servidor:
         "nova_partida": _nova_partida,
         "ver_progresso": _ver_progresso,
         "fechar_progresso": _fechar_progresso,
+        "abrir_replay": _abrir_replay,
+        "fechar_replay": _fechar_replay,
+        "marcar_replay": _marcar_replay,
     }

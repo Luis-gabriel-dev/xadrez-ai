@@ -16,7 +16,14 @@ from xadrez3d.aplicacao.controlador import Controlador
 from xadrez3d.aplicacao.jogo import OPCOES_RELOGIO, Escolhas, opcoes_de_nivel
 from xadrez3d.aplicacao.movimentos import movimentos_do_lance
 from xadrez3d.aplicacao.progresso import Progresso, frase_da_tendencia
+from xadrez3d.aplicacao.replay import (
+    INCOMPLETA,
+    TEXTO_DO_DESFECHO,
+    ItemReplay,
+    Replay,
+)
 from xadrez3d.aplicacao.sessao import NOMES_TIPOS
+from xadrez3d.aplicacao.sons import som_do_lance
 from xadrez3d.config import Config
 from xadrez3d.core.partida import FimDeJogo, MotivoFim
 from xadrez3d.core.relogio import formatar
@@ -32,6 +39,8 @@ MUDANCAS_MOSTRADAS = 20
 LICOES_MOSTRADAS = 30
 
 PROGRESSO_CARREGANDO: dict[str, Any] = {"carregando": True, "erro": None}
+CARREGANDO: dict[str, Any] = {"carregando": True, "erro": None}
+"""A lista de replays ou um replay sendo lido do banco."""
 
 NOME_PECA = {
     chess.QUEEN: "dama",
@@ -74,7 +83,11 @@ def estado_inicial(config_base: Config, escolhas: Escolhas, erro: str | None) ->
 def _ultimo_lance(c: Controlador) -> dict[str, Any] | None:
     if c.ultimo is None:
         return None
-    antes, lance = c.ultimo
+    return lance_em_dict(*c.ultimo)
+
+
+def lance_em_dict(antes: chess.Board, lance: chess.Move) -> dict[str, Any]:
+    """O lance como a Godot anima: as peças que andam, a capturada e a promoção."""
     andam, capturada = movimentos_do_lance(antes, lance)
     return {
         "uci": lance.uci(),
@@ -223,4 +236,96 @@ def estado_progresso(prog: Progresso, perfil: str) -> dict[str, Any]:
             }
             for licao in reversed(prog.licoes[-LICOES_MOSTRADAS:])
         ],
+    }
+
+
+# ---------------------------------------------------------------------- replays
+
+
+def data_curta(iso: str) -> str:
+    """A data ISO curta: 2026-12-19T14:32:05 vira 19/12/2026 14:32 (sem a hora, se não veio)."""
+    dia, _, hora = iso.partition("T")
+    partes = dia.split("-")
+    if len(partes) != 3:
+        return iso
+    texto = f"{partes[2]}/{partes[1]}/{partes[0]}"
+    return f"{texto} {hora[:5]}" if hora else texto
+
+
+def descricao_da_ia(nivel: int | None, modo: str) -> str:
+    if nivel is None:
+        return "IA"
+    if modo == aprendizado.MODO:
+        return f"IA que aprende (nível {nivel})"
+    nome = NOMES_NIVEIS.get(nivel)
+    return f"IA nível {nivel} ({nome})" if nome else f"IA nível {nivel}"
+
+
+def titulo_do_replay(desfecho: str, motivo: str) -> str:
+    """O título do replay: Você venceu por xeque-mate, A IA venceu no tempo, Empate..."""
+    texto = TEXTO_DO_DESFECHO[desfecho]
+    if desfecho == INCOMPLETA or not motivo:
+        return texto
+    if motivo == "tempo":
+        return f"{texto} no tempo"
+    return f"{texto} por {motivo}"
+
+
+def _item_replay(item: ItemReplay) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "data": data_curta(item.data),
+        "desfecho": item.desfecho,
+        "texto": TEXTO_DO_DESFECHO[item.desfecho],
+        "cor_jogador": cor_texto(item.cor_jogador),
+        "ia": descricao_da_ia(item.nivel, item.modo),
+        "lances": item.lances,
+        "abertura": item.abertura or "",
+        "favorita": item.favorita,
+    }
+
+
+def estado_replays(itens: list[ItemReplay], perfil: str) -> dict[str, Any]:
+    """A lista de replays do perfil: as favoritas antes, depois as mais novas."""
+    return {
+        "carregando": False,
+        "erro": None,
+        "perfil": perfil,
+        "itens": [_item_replay(i) for i in itens],
+    }
+
+
+def _quadro(
+    tabuleiro: chess.Board, antes: chess.Board | None, lance: chess.Move | None
+) -> dict[str, Any]:
+    xeque = tabuleiro.king(tabuleiro.turn) if tabuleiro.is_check() else None
+    return {
+        "fen": tabuleiro.fen(),
+        "ultimo_lance": lance_em_dict(antes, lance) if antes and lance else None,
+        "xeque": _casa(xeque),
+        "som": som_do_lance(antes, lance) if antes and lance else None,
+    }
+
+
+def estado_replay(replay: Replay, origem: str) -> dict[str, Any]:
+    """Um replay inteiro, de uma vez: a tela anda pelos `quadros` sem falar com o servidor.
+    `origem`: "lista" (a lista de replays) ou "fim" (a tela de fim da partida)."""
+    detalhes = [
+        data_curta(replay.data),
+        f"Você de {cor_texto(replay.cor_jogador)}",
+        descricao_da_ia(replay.nivel, replay.modo),
+    ]
+    return {
+        "carregando": False,
+        "erro": None,
+        "origem": origem,
+        "id": replay.partida_id,
+        "favorita": replay.favorita,
+        "titulo": titulo_do_replay(replay.desfecho, replay.motivo),
+        "desfecho": replay.desfecho,
+        "detalhes": " · ".join(d for d in detalhes if d),
+        "abertura": replay.abertura or "",
+        "cor_jogador": cor_texto(replay.cor_jogador),
+        "historico": replay.historico(),
+        "quadros": [_quadro(q.tabuleiro, q.antes, q.lance) for q in replay.quadros()],
     }

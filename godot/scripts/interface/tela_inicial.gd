@@ -14,6 +14,7 @@ var iniciante: LinhaOpcoes
 var campo_perfil: LineEdit
 var erro: Label
 var progresso: Button
+var replays: Button
 var jogar: Button
 
 
@@ -97,25 +98,30 @@ func _init() -> void:
 	coluna.add_child(iniciante)
 	coluna.add_child(_espaco(4))
 
-	# Embaixo: a ajuda do mouse à esquerda e o Jogar, em lima, à direita.
-	var rodape := HBoxContainer.new()
-	rodape.add_theme_constant_override("separation", 24)
-	coluna.add_child(rodape)
+	# Embaixo: a ajuda do mouse numa linha, e os botões, com o Jogar em lima à direita.
 	var ajuda := Tema.rotulo(
 		"Clique na peça e depois no destino. Botão direito gira a câmera; a roda dá zoom; "
 		+ "V vira o tabuleiro.",
 		13,
 		Tema.TEXTO_FRACO,
 	)
-	ajuda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ajuda.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rodape.add_child(ajuda)
+	coluna.add_child(ajuda)
+	var rodape := HBoxContainer.new()
+	rodape.add_theme_constant_override("separation", 16)
+	rodape.alignment = BoxContainer.ALIGNMENT_END
+	coluna.add_child(rodape)
 	progresso = Tema.botao("Progresso da IA", "normal", "chart-column")
 	progresso.name = "Progresso"
 	progresso.custom_minimum_size.y = 52
 	progresso.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	progresso.pressed.connect(func(): comando.emit("ver_progresso", {}))
 	rodape.add_child(progresso)
+	replays = Tema.botao("Replays", "normal", "film")
+	replays.name = "Replays"
+	replays.custom_minimum_size.y = 52
+	replays.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	replays.pressed.connect(func(): comando.emit("ver_replays", {}))
+	rodape.add_child(replays)
 	jogar = Tema.botao("Jogar", "destaque", "play")
 	jogar.name = "Jogar"
 	jogar.custom_minimum_size = Vector2(200, 52)
