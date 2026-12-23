@@ -14,6 +14,7 @@ config/name="xadrez3d"
 config/description="Xadrez 3D: a tela Godot do jogo em Python."
 run/main_scene="res://cenas/principal.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
+config/icon="res://icone.svg"
 
 [autoload]
 

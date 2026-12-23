@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Ícone do Xadrez 3D: um rei de vidro sobre o espaço, nas cores da interface
+       (docs/VISUAL.md). O icone.ico sai daqui pela ferramentas/gerar_icone.gd. -->
+  <defs>
+    <radialGradient id="fundo" cx="0.42" cy="0.3" r="0.85">
+      <stop offset="0" stop-color="#2c2152"/>
+      <stop offset="0.55" stop-color="#130e26"/>
+      <stop offset="1" stop-color="#07060d"/>
+    </radialGradient>
+    <radialGradient id="nebulosa_violeta" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8b7cf6" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#8b7cf6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nebulosa_rosa" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff7ac8" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ff7ac8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nebulosa_azul" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5b8cff" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#5b8cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vidro" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.45" stop-color="#e2d8ff"/>
+      <stop offset="1" stop-color="#b7a3ff"/>
+    </linearGradient>
+    <radialGradient id="galaxia_rosa" cx="0.62" cy="0.72" r="0.42">
+      <stop offset="0" stop-color="#ff8fd2" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff8fd2" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="galaxia_azul" cx="0.36" cy="0.42" r="0.36">
+      <stop offset="0" stop-color="#7fb0ff" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#7fb0ff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="quadro">
+      <rect x="8" y="8" width="240" height="240" rx="54"/>
+    </clipPath>
+  </defs>
+
+  <!-- Fundo: espaço escuro com nebulosas e estrelas. -->
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#fundo)"/>
+  <g clip-path="url(#quadro)">
+    <ellipse cx="78" cy="82" rx="96" ry="80" fill="url(#nebulosa_violeta)"/>
+    <ellipse cx="196" cy="188" rx="84" ry="70" fill="url(#nebulosa_rosa)"/>
+    <ellipse cx="56" cy="206" rx="64" ry="52" fill="url(#nebulosa_azul)"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="42" cy="58" r="2.2" opacity="0.9"/>
+    <circle cx="214" cy="104" r="1.8" opacity="0.8"/>
+    <circle cx="36" cy="150" r="1.5" opacity="0.6"/>
+    <circle cx="206" cy="224" r="1.6" opacity="0.6"/>
+    <circle cx="70" cy="30" r="1.3" opacity="0.5"/>
+    <circle cx="222" cy="150" r="1.2" opacity="0.5"/>
+    <circle cx="30" cy="104" r="1.1" opacity="0.45"/>
+  </g>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="52.5" fill="none"
+        stroke="#8b7cf6" stroke-opacity="0.55" stroke-width="3"/>
+
+  <!-- Brilho violeta atrás do rei. -->
+  <g fill="#8b7cf6" stroke="#8b7cf6" stroke-linejoin="round" opacity="0.28" stroke-width="16">
+    <rect x="120" y="26" width="16" height="44" rx="3"/>
+    <rect x="104" y="38" width="48" height="15" rx="3"/>
+    <path d="M90 108 C90 80 108 64 128 64 C148 64 166 80 166 108 Z"/>
+    <rect x="82" y="104" width="92" height="17" rx="6"/>
+    <path d="M98 120 L158 120 C155 150 162 172 172 190 L84 190 C94 172 101 150 98 120 Z"/>
+    <rect x="70" y="186" width="116" height="17" rx="7"/>
+    <rect x="60" y="200" width="136" height="22" rx="9"/>
+  </g>
+
+  <!-- O rei de vidro. -->
+  <g fill="url(#vidro)" stroke="#2a1d5e" stroke-width="2.5" stroke-linejoin="round">
+    <rect x="120" y="26" width="16" height="44" rx="3"/>
+    <rect x="104" y="38" width="48" height="15" rx="3"/>
+    <path d="M90 108 C90 80 108 64 128 64 C148 64 166 80 166 108 Z"/>
+    <path d="M98 120 L158 120 C155 150 162 172 172 190 L84 190 C94 172 101 150 98 120 Z"/>
+    <rect x="82" y="104" width="92" height="17" rx="6"/>
+    <rect x="70" y="186" width="116" height="17" rx="7"/>
+    <rect x="60" y="200" width="136" height="22" rx="9"/>
+  </g>
+  <!-- A galáxia dentro do vidro. -->
+  <g fill="url(#galaxia_rosa)">
+    <path d="M98 120 L158 120 C155 150 162 172 172 190 L84 190 C94 172 101 150 98 120 Z"/>
+    <path d="M90 108 C90 80 108 64 128 64 C148 64 166 80 166 108 Z"/>
+  </g>
+  <g fill="url(#galaxia_azul)">
+    <path d="M98 120 L158 120 C155 150 162 172 172 190 L84 190 C94 172 101 150 98 120 Z"/>
+    <path d="M90 108 C90 80 108 64 128 64 C148 64 166 80 166 108 Z"/>
+  </g>
+  <!-- Reflexo do vidro. -->
+  <path d="M108 126 C108 150 104 168 96 182" fill="none" stroke="#ffffff"
+        stroke-opacity="0.75" stroke-width="5" stroke-linecap="round"/>
+  <path d="M104 96 C104 84 112 75 122 72" fill="none" stroke="#ffffff"
+        stroke-opacity="0.7" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Um brilho lima, a cor de ação da interface. -->
+  <path d="M196 44 L200 58 L214 62 L200 66 L196 80 L192 66 L178 62 L192 58 Z" fill="#c8f560"/>
+</svg>

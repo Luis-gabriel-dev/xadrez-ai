@@ -141,7 +141,8 @@ custom_template/release="{modelo.resolve().as_posix()}"
 debug/export_console_wrapper=0
 binary_format/embed_pck=true
 binary_format/architecture="x86_64"
-application/modify_resources=false
+application/modify_resources=true
+application/icon="res://icone.ico"
 application/product_name="Xadrez 3D"
 application/file_description="Xadrez 3D: a tela do jogo"
 """

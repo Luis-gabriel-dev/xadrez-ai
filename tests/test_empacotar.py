@@ -100,6 +100,22 @@ def test_receita_e_entradas_existem():
     assert 'name="xadrez-godot"' in receita and "console=False" in receita
 
 
+def test_icone_dos_executaveis(emp):
+    receita = (RAIZ / "pacote" / "xadrez3d.spec").read_text(encoding="utf-8")
+    assert 'ICONE = str(PASTA.parent / "godot" / "icone.ico")' in receita
+    assert receita.count("icon=ICONE") == 2
+    ico = (RAIZ / "godot" / "icone.ico").read_bytes()
+    assert ico[:4] == bytes([0, 0, 1, 0])
+    quantos = int.from_bytes(ico[4:6], "little")
+    lados = {ico[6 + 16 * i] or 256 for i in range(quantos)}
+    assert {16, 32, 48, 256} <= lados
+    predefinicao = emp.predefinicao_de_exportacao(Path("modelo.exe"))
+    assert "application/modify_resources=true" in predefinicao
+    assert 'application/icon="res://icone.ico"' in predefinicao
+    projeto = (RAIZ / "godot" / "project.godot").read_text(encoding="utf-8")
+    assert 'config/icon="res://icone.svg"' in projeto
+
+
 PROJECT_GODOT = """config_version=5
 
 [application]

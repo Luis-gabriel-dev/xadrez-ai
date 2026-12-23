@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_testar_tabuleiro()
 	_testar_animacoes()
 	_testar_interface()
+	_testar_icone()
 	print("%d falha(s)" % falhas)
 	quit(1 if falhas > 0 else 0)
 
@@ -849,3 +850,26 @@ func _testar_replays() -> void:
 	conferir(tela.aviso.text.begins_with("Não deu"), "o erro ao abrir")
 	conferir(TelaReplays.itens_filtrados([item, favorita], "favoritas") == [favorita], "filtrar")
 	tela.free()
+
+
+func _testar_icone() -> void:
+	var Gerador := preload("res://ferramentas/gerar_icone.gd")
+	var svg := FileAccess.get_file_as_string(Gerador.SVG)
+	var pngs: Array[PackedByteArray] = []
+	for tamanho in Gerador.TAMANHOS:
+		var imagem: Image = Gerador.desenhar(svg, tamanho)
+		conferir(imagem != null and imagem.get_size() == Vector2i(tamanho, tamanho), "ícone em %d px" % tamanho)
+		if imagem != null:
+			pngs.append(imagem.save_png_to_buffer())
+	if pngs.size() != Gerador.TAMANHOS.size():
+		return
+	var ico: PackedByteArray = Gerador.montar_ico(Gerador.TAMANHOS, pngs)
+	conferir(ico.decode_u16(2) == 1 and ico.decode_u16(4) == Gerador.TAMANHOS.size(), "cabeçalho do .ico")
+	var ultima := 6 + 16 * (Gerador.TAMANHOS.size() - 1)
+	conferir(ico[6] == 16 and ico[ultima] == 0, "16 px e 256 px (gravado como 0) nas entradas")
+	var posicao := ico.decode_u32(ultima + 12)
+	conferir(ico.slice(posicao, posicao + 4) == PackedByteArray([0x89, 0x50, 0x4E, 0x47]), "cada imagem é um PNG")
+	conferir(
+		FileAccess.get_file_as_bytes(Gerador.ICO) == ico,
+		"icone.ico em dia com o icone.svg (rode a ferramentas/gerar_icone.gd)"
+	)

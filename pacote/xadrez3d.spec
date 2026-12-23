@@ -14,6 +14,10 @@ dados_xadrez3d = collect_data_files("xadrez3d")
 
 FORA = ["tkinter", "pytest", "ruff", "PyInstaller"]
 
+# O ícone dos dois executáveis (e da tela exportada), gerado do godot/icone.svg pela
+# godot/ferramentas/gerar_icone.gd.
+ICONE = str(PASTA.parent / "godot" / "icone.ico")
+
 terminal = Analysis(
     [str(PASTA / "entrada_xadrez.py")],
     datas=dados_xadrez3d,
@@ -30,6 +34,7 @@ exe_terminal = EXE(
     terminal.scripts,
     exclude_binaries=True,
     name="xadrez",
+    icon=ICONE,
     console=True,
 )
 exe_tela = EXE(
@@ -37,6 +42,7 @@ exe_tela = EXE(
     tela.scripts,
     exclude_binaries=True,
     name="xadrez-godot",
+    icon=ICONE,
     console=False,
 )
 COLLECT(
