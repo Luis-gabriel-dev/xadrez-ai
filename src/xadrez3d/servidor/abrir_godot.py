@@ -3,7 +3,8 @@
 O jogo continua todo em Python (`servidor/`); a Godot só desenha (docs/PROTOCOLO.md).
 Fechar a janela fecha a conexão, e então o servidor fecha o Stockfish e os bancos. Se a
 Godot morrer sem conectar, o servidor também para; se o servidor terminar primeiro, a
-Godot é fechada. O caminho da Godot vem de `[godot]` no `config.toml`.
+Godot é fechada. O caminho da Godot vem de `[godot]` no `config.toml`: no executável, a
+tela exportada (`tela`); no repositório, a Godot com o projeto (`executavel`, `projeto`).
 """
 
 from __future__ import annotations
@@ -13,10 +14,12 @@ import asyncio
 import contextlib
 import subprocess
 import sys
+import traceback
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from xadrez3d.config import ConfigGodot, ConfigSons, carregar_config
+from xadrez3d.aplicacao.sons import PASTA_SONS
+from xadrez3d.config import RAIZ_PROJETO, ConfigGodot, ConfigSons, carregar_config
 from xadrez3d.servidor.rede import argumentos_do_jogo, montar_servidor, saida_em_utf8, servir
 from xadrez3d.servidor.servidor import Servidor
 
@@ -26,8 +29,15 @@ IMPORTAR_S = 600
 """Limite da importação do projeto na primeira vez."""
 
 
+def exportada(godot: ConfigGodot) -> bool:
+    """Se a tela exportada está lá (no executável): ela abre sozinha, sem o projeto."""
+    return godot.tela is not None and godot.tela.is_file()
+
+
 def problema_com_a_godot(godot: ConfigGodot) -> str | None:
     """O texto para a pessoa se a Godot ou o projeto não estão onde a configuração diz."""
+    if exportada(godot):
+        return None
     if not godot.executavel.is_file():
         return (
             f"Não achei a Godot em {godot.executavel}.\n"
@@ -61,11 +71,16 @@ def comando_da_godot(
     sons: ConfigSons,
     extras: Sequence[str] = (),
     cena: Sequence[str] = (),
+    pasta_sons: Path = PASTA_SONS,
 ) -> list[str]:
     """A linha que abre a tela. `extras` são opções da própria Godot (os testes usam
     `--headless` e `--quit-after`; a janela, `--resolution`); depois do `--` vem o que a
-    cena lê (principal.gd), com `cena` no fim (a captura)."""
-    comando = [str(godot.executavel), "--path", str(godot.projeto), *extras, "--"]
+    cena lê (principal.gd), com `cena` no fim (a captura). A tela exportada não tem o
+    projeto ao lado, então recebe a pasta dos sons."""
+    if exportada(godot):
+        comando = [str(godot.tela), *extras, "--", f"--sons={pasta_sons.resolve().as_posix()}"]
+    else:
+        comando = [str(godot.executavel), "--path", str(godot.projeto), *extras, "--"]
     comando += ["--porta", str(porta), f"--volume={sons.volume:g}"]
     if not sons.ligado:
         comando.append("--sem-som")
@@ -169,7 +184,7 @@ def main(argv: list[str] | None = None) -> None:
     if problema:
         print(problema, file=sys.stderr)
         raise SystemExit(1)
-    if precisa_importar(godot.projeto):
+    if not exportada(godot) and precisa_importar(godot.projeto):
         print("Preparando a tela Godot (só na primeira vez, pode levar um minuto)...", flush=True)
         subprocess.run(comando_de_importar(godot), capture_output=True, timeout=IMPORTAR_S)
     jogo, servidor = montar_servidor(args, parser)
@@ -188,3 +203,48 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     main()
+
+
+ARQUIVO_LOG = "xadrez-godot.log"
+
+
+def _caixa_do_windows(texto: str) -> None:  # pragma: no cover - abre uma janela
+    import ctypes
+
+    ctypes.windll.user32.MessageBoxW(None, texto, "Xadrez 3D", 0x10)
+
+
+def main_sem_console(
+    argv: list[str] | None = None,
+    *,
+    pasta_log: Path | None = None,
+    caixa: Callable[[str], object] = _caixa_do_windows,
+    principal: Callable[[list[str] | None], None] = main,
+) -> int:
+    """O `xadrez-godot.exe` empacotado não tem console: a saída vai para
+    `data/xadrez-godot.log`, e um problema (sem a Godot, um erro inesperado) aparece numa
+    caixa de mensagem, com o fim do log. Devolve o código de saída."""
+    pasta = pasta_log or RAIZ_PROJETO / "data"
+    pasta.mkdir(parents=True, exist_ok=True)
+    caminho = pasta / ARQUIVO_LOG
+    with caminho.open("w", encoding="utf-8") as log:
+        antes = sys.stdout, sys.stderr
+        sys.stdout = sys.stderr = log
+        codigo = 0
+        try:
+            principal(argv)
+        except SystemExit as saida:
+            if saida.code is None or isinstance(saida.code, int):
+                codigo = saida.code or 0
+            else:  # SystemExit("texto"), como o parser.error
+                print(saida.code, file=log)
+                codigo = 1
+        except Exception:
+            traceback.print_exc(file=log)
+            codigo = 1
+        finally:
+            sys.stdout, sys.stderr = antes
+    if codigo != 0:
+        fim = caminho.read_text(encoding="utf-8").strip()[-1500:]
+        caixa(f"O jogo não abriu.\n\n{fim}\n\n(Tudo em {caminho})")
+    return codigo

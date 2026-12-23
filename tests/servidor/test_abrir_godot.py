@@ -102,6 +102,61 @@ def test_comando_da_godot():
     assert comando_de_importar(godot)[-1] == "--import"
 
 
+def test_tela_exportada_abre_sozinha(tmp_path):
+    """No executável, a tela exportada abre sem a Godot e sem o projeto, com os sons."""
+    tela = tmp_path / "tela" / "xadrez3d-tela.exe"
+    godot = ConfigGodot(executavel=tmp_path / "nada.exe", projeto=tmp_path / "nada", tela=tela)
+    assert not abrir_godot.exportada(godot) and problema_com_a_godot(godot) is not None
+    tela.parent.mkdir()
+    tela.write_bytes(b"MZ")
+    assert abrir_godot.exportada(godot) and problema_com_a_godot(godot) is None
+    sons = tmp_path / "assets" / "sons"
+    comando = comando_da_godot(
+        godot, 9, ConfigSons(ligado=True, volume=1.0), ["--resolution", "800x600"], pasta_sons=sons
+    )
+    assert comando == [
+        str(tela), "--resolution", "800x600", "--",
+        f"--sons={sons.resolve().as_posix()}", "--porta", "9", "--volume=1",
+    ]  # fmt: skip
+
+
+def test_main_sem_console_guarda_a_saida_e_avisa(tmp_path):
+    caixas = []
+
+    def sem_godot(argv):
+        print("Não achei a Godot em X.", file=sys.stderr)
+        raise SystemExit(1)
+
+    def rodar(principal):
+        return abrir_godot.main_sem_console(
+            [], pasta_log=tmp_path, caixa=caixas.append, principal=principal
+        )
+
+    assert rodar(sem_godot) == 1
+    assert "Não achei a Godot em X." in (tmp_path / abrir_godot.ARQUIVO_LOG).read_text("utf-8")
+    assert len(caixas) == 1 and "Não achei a Godot em X." in caixas[0]
+    assert sys.stderr is not None and sys.stdout is not None  # voltaram
+
+    def quebra(argv):
+        raise RuntimeError("deu ruim")
+
+    assert rodar(quebra) == 1
+    assert "RuntimeError: deu ruim" in caixas[-1]
+
+    def opcao_errada(argv):
+        raise SystemExit("uso: xadrez-godot [--nivel N]")
+
+    assert rodar(opcao_errada) == 1
+    assert "uso: xadrez-godot" in caixas[-1]
+
+    def joga(argv):
+        print("Servidor em ws://127.0.0.1:5")
+
+    assert rodar(joga) == 0
+    assert len(caixas) == 3  # sem problema, sem caixa
+    assert "Servidor em" in (tmp_path / abrir_godot.ARQUIVO_LOG).read_text("utf-8")
+
+
 def _args_da_tela(*argv: str):
     parser = argparse.ArgumentParser()
     argumentos_da_tela(parser)

@@ -40,11 +40,14 @@ static func pasta_padrao() -> String:
 	return ProjectSettings.globalize_path("res://").path_join("../assets/sons").simplify_path()
 
 
-## O som pedido na linha de comando: `--volume=V` e `--sem-som`.
+## O som pedido na linha de comando: `--volume=V`, `--sem-som` e `--sons=PASTA` (a tela
+## exportada não tem o projeto ao lado; "" é a pasta padrão).
 static func opcoes_dos_argumentos(argumentos: PackedStringArray) -> Dictionary:
-	var opcoes := {"ligado": true, "volume": 1.0}
+	var opcoes := {"ligado": true, "volume": 1.0, "pasta": ""}
 	for a in argumentos:
-		if a == "--sem-som":
+		if a.begins_with("--sons="):
+			opcoes["pasta"] = a.substr(len("--sons="))
+		elif a == "--sem-som":
 			opcoes["ligado"] = false
 		elif a.begins_with("--volume=") and a.substr(len("--volume=")).is_valid_float():
 			opcoes["volume"] = clampf(float(a.substr(len("--volume="))), 0.0, 1.0)

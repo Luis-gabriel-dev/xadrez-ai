@@ -23,7 +23,7 @@ def emp():
     return carregar_empacotar()
 
 
-def projeto_falso(raiz: Path, *, stockfish: bool = True) -> Path:
+def projeto_falso(raiz: Path, *, stockfish: bool = True, godot: bool = True) -> Path:
     (raiz / "assets" / "sons").mkdir(parents=True)
     (raiz / "assets" / "sons" / "lance.wav").write_bytes(b"RIFF")
     (raiz / "config.toml").write_text("[dados]\n", encoding="utf-8")
@@ -31,6 +31,11 @@ def projeto_falso(raiz: Path, *, stockfish: bool = True) -> Path:
     if stockfish:
         (raiz / "tools" / "stockfish").mkdir(parents=True)
         (raiz / "tools" / "stockfish" / "stockfish.exe").write_bytes(b"MZ")
+    if godot:
+        emp = carregar_empacotar()
+        for exe in (emp.GODOT, emp.MODELO_TELA):
+            (raiz / exe).parent.mkdir(parents=True, exist_ok=True)
+            (raiz / exe).write_bytes(b"MZ")
     (raiz / "data").mkdir()  # os dados desta máquina não vão
     (raiz / "config.local.toml").write_text("", encoding="utf-8")
     return raiz
@@ -40,6 +45,10 @@ def test_problemas(emp, tmp_path):
     assert emp.problemas(projeto_falso(tmp_path / "ok"), pyinstaller=False) == []
     erros = emp.problemas(projeto_falso(tmp_path / "sem", stockfish=False), pyinstaller=False)
     assert erros == ["falta tools/stockfish/stockfish.exe (o executável precisa dele)"]
+    erros = emp.problemas(projeto_falso(tmp_path / "sem_godot", godot=False), pyinstaller=False)
+    assert len(erros) == 2
+    assert "falta a Godot" in erros[0]
+    assert "modelo de exportação" in erros[1] and "export_templates.tpz" in erros[1]
 
 
 def test_copiar_extras_sem_os_dados_da_maquina(emp, tmp_path):
@@ -85,5 +94,61 @@ def test_raiz_no_executavel(monkeypatch, tmp_path):
 
 
 def test_receita_e_entradas_existem():
-    for arquivo in ("xadrez3d.spec", "entrada_xadrez.py"):
+    for arquivo in ("xadrez3d.spec", "entrada_xadrez.py", "entrada_godot.py"):
         assert (RAIZ / "pacote" / arquivo).exists()
+    receita = (RAIZ / "pacote" / "xadrez3d.spec").read_text(encoding="utf-8")
+    assert 'name="xadrez-godot"' in receita and "console=False" in receita
+
+
+PROJECT_GODOT = """config_version=5
+
+[application]
+
+config/name="xadrez3d"
+
+[autoload]
+
+_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
+
+[display]
+
+window/size/viewport_width=1280
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=2
+"""
+
+
+def test_project_godot_da_tela_sem_o_mcp(emp):
+    limpo = emp.limpar_project_godot(PROJECT_GODOT)
+    assert "addons" not in limpo and "[autoload]" not in limpo
+    assert "[editor_plugins]" not in limpo
+    for resto in ('config/name="xadrez3d"', "viewport_width=1280", "msaa_3d=2", "[rendering]"):
+        assert resto in limpo
+    # Um autoload do próprio jogo continua.
+    outro = PROJECT_GODOT.replace("[display]", 'Meu="*res://scripts/meu.gd"\n\n[display]')
+    limpo = emp.limpar_project_godot(outro)
+    assert "[autoload]" in limpo and "res://scripts/meu.gd" in limpo and "addons" not in limpo
+
+
+def test_projeto_da_tela_preparado(emp, tmp_path):
+    origem = tmp_path / "godot"
+    for pasta in ("cenas", "addons/godot_ai", "testes", "ferramentas", ".godot"):
+        (origem / pasta).mkdir(parents=True)
+        (origem / pasta / "x.txt").write_text("", encoding="utf-8")
+    (origem / "project.godot").write_text(PROJECT_GODOT, encoding="utf-8")
+    copia, modelo = tmp_path / "copia", tmp_path / "modelos" / "windows_release_x86_64.exe"
+    emp.preparar_projeto_da_tela(origem, copia, modelo)
+    assert sorted(p.name for p in copia.iterdir()) == [
+        "cenas", "export_presets.cfg", "project.godot",
+    ]  # fmt: skip
+    assert "addons" not in (copia / "project.godot").read_text(encoding="utf-8")
+    preset = (copia / "export_presets.cfg").read_text(encoding="utf-8")
+    assert f'custom_template/release="{modelo.resolve().as_posix()}"' in preset
+    assert 'platform="Windows Desktop"' in preset and "binary_format/embed_pck=true" in preset
+    assert (origem / "addons" / "godot_ai" / "x.txt").exists()  # o original não muda

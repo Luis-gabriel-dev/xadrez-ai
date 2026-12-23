@@ -17,7 +17,7 @@ extends Node3D
 
 ## Leva as peças de um lance ao outro (scripts/animacoes.gd).
 var animacoes := Animacoes.new()
-var sons := Sons.new()
+var sons: Sons
 ## A interface (scripts/interface/), toda dentro de `interface`, com o tema do espaço.
 var interface := Control.new()
 var painel := Painel.new()
@@ -55,6 +55,8 @@ const DISTANCIA_REPLAY := 14.5
 
 func _ready() -> void:
 	camera.luzes = $Luzes
+	var som := Sons.opcoes_dos_argumentos(OS.get_cmdline_user_args())
+	sons = Sons.new(som["pasta"])
 	conexao.estado_recebido.connect(_ao_receber)
 	conexao.erro_recebido.connect(func(m: String): push_warning("servidor: " + m))
 	conexao.caiu.connect(_ao_cair)
@@ -63,7 +65,6 @@ func _ready() -> void:
 	animacoes.pousou.connect(func(nomes: Array): sons.tocar(nomes))
 	add_child(animacoes)
 	add_child(sons)
-	var som := Sons.opcoes_dos_argumentos(OS.get_cmdline_user_args())
 	sons.ligado = som["ligado"]
 	sons.volume = som["volume"]
 	animacoes.sincronizar_ja(Xadrez.FEN_INICIAL)

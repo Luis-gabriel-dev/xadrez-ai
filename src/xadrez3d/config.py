@@ -118,6 +118,9 @@ class ConfigGodot:
     """O executável da Godot que abre a tela (`xadrez-godot`)."""
     projeto: Path
     """A pasta do projeto Godot (a que tem o project.godot)."""
+    tela: Path | None = None
+    """A tela exportada (no executável, ao lado do xadrez-godot.exe). Se o arquivo existe,
+    ela abre no lugar da Godot com o projeto."""
 
 
 @dataclass(frozen=True)
@@ -223,5 +226,6 @@ def carregar_config(raiz: Path | None = None) -> Config:
                 raiz, str(go.get("executavel", "tools/godot/Godot_v4.8-stable_win64.exe"))
             ),
             projeto=_resolver(raiz, str(go.get("projeto", "godot"))),
+            tela=_resolver(raiz, str(go.get("tela", "tela/xadrez3d-tela.exe"))),
         ),
     )

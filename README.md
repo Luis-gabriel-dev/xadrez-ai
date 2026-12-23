@@ -23,10 +23,12 @@ caminho = "C:/caminho/para/stockfish.exe"
 
 ```bash
 pip install -e ".[empacotar]"   # o PyInstaller, só no venv
-python empacotar.py              # cria dist/xadrez3d/ (leva 1 a 2 minutos)
+python empacotar.py              # cria dist/xadrez3d/ (leva uns 3 minutos)
 ```
 
-A pasta `dist/xadrez3d/` tem `xadrez.exe` (o jogo no terminal; a tela Godot ainda não entra no pacote), o `config.toml`, os sons e o Stockfish. Ela pode ser copiada para outro computador com Windows. A memória da IA e as partidas ficam em `dist/xadrez3d/data/`, separadas das do projeto; para levar as suas, copie a pasta `data/` para lá. Empacotar de novo guarda e devolve o `data/` e o `config.local.toml` que estiverem na pasta. O Ollama não vai junto: sem ele, o jogo funciona sem os textos do tutor. O python-chess e o Stockfish são GPL 3; se for distribuir o executável, o código do projeto vai junto com a mesma licença.
+Além do PyInstaller, o empacotamento precisa da Godot em `tools/godot/` e do modelo de exportação da Godot 4.8 para Windows em `tools/godot/modelos/windows_release_x86_64.exe`. Esse arquivo vem dentro do `Godot_v4.8-stable_export_templates.tpz` (um zip, na [página da versão](https://godotengine.org/download/archive/4.8-stable)), em `templates/windows_release_x86_64.exe`; o resto do arquivo não é usado.
+
+A pasta `dist/xadrez3d/` tem o `xadrez-godot.exe` (o jogo em 3D, com dois cliques), o `xadrez.exe` (o jogo no terminal), a tela Godot exportada em `tela/`, o `config.toml`, os sons e o Stockfish. Ela pode ser copiada para outro computador com Windows. O `xadrez-godot.exe` não abre console: o que ele escreve fica em `data/xadrez-godot.log`, e se algo impedir o jogo de abrir, uma janela mostra o motivo. No fim, o `empacotar.py` confere o pacote abrindo uma partida de verdade e tirando uma captura (a janela aparece por alguns segundos). A memória da IA e as partidas ficam em `dist/xadrez3d/data/`, separadas das do projeto; para levar as suas, copie a pasta `data/` para lá. Empacotar de novo guarda e devolve o `data/` e o `config.local.toml` que estiverem na pasta. O Ollama não vai junto: sem ele, o jogo funciona sem os textos do tutor. O python-chess e o Stockfish são GPL 3; se for distribuir o executável, o código do projeto vai junto com a mesma licença (a Godot é MIT).
 
 ## Testes
 

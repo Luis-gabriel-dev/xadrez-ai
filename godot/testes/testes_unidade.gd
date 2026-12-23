@@ -567,9 +567,12 @@ func _testar_interface() -> void:
 	sons.volume = 0.5
 	conferir(absf((sons.get_child(0) as AudioStreamPlayer).volume_db - linear_to_db(0.5)) < 1e-4, "volume nos sons")
 	var opcoes := Sons.opcoes_dos_argumentos(PackedStringArray(["--porta", "5", "--volume=0.25", "--sem-som"]))
-	conferir(opcoes == {"ligado": false, "volume": 0.25}, "som pela linha de comando: %s" % [opcoes])
-	opcoes = Sons.opcoes_dos_argumentos(PackedStringArray(["--volume=9"]))
-	conferir(opcoes == {"ligado": true, "volume": 1.0}, "volume limitado a 1")
+	conferir(opcoes == {"ligado": false, "volume": 0.25, "pasta": ""}, "som pela linha de comando: %s" % [opcoes])
+	opcoes = Sons.opcoes_dos_argumentos(PackedStringArray(["--volume=9", "--sons=C:/jogo/assets/sons"]))
+	conferir(opcoes == {"ligado": true, "volume": 1.0, "pasta": "C:/jogo/assets/sons"}, "volume limitado a 1 e a pasta dos sons")
+	var de_outra_pasta := Sons.new(Sons.pasta_padrao())
+	conferir(de_outra_pasta.carregados().size() == Sons.NOMES.size(), "os sons pela pasta dada")
+	de_outra_pasta.free()
 	conferir(Sons.opcoes_dos_argumentos(PackedStringArray([]))["volume"] == 1.0, "sem argumento, volume cheio")
 	sons.free()
 

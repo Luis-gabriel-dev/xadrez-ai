@@ -73,3 +73,6 @@ volume = 0.7            # de 0 a 1
 # fazer; para usar outra instalação, mude o caminho no config.local.toml.
 executavel = "tools/godot/Godot_v4.8-stable_win64.exe"
 projeto = "godot"   # a pasta com o project.godot
+# A tela exportada, que vai no executável (python empacotar.py). Quando ela existe, o
+# xadrez-godot a abre no lugar da Godot com o projeto.
+tela = "tela/xadrez3d-tela.exe"
