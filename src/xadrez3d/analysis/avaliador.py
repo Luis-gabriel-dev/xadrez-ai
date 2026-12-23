@@ -6,6 +6,8 @@ avaliadores falsos para não depender do binário.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -66,6 +68,14 @@ class AvaliadorComCache:
         return self._cache[chave]
 
 
+def argumentos_sem_janela() -> dict[str, int]:
+    """No Windows, o Stockfish abre sem janela própria. Sem isso, o `xadrez-godot.exe`
+    empacotado (que não tem console) faz o Windows abrir um console vazio para ele."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.CREATE_NO_WINDOW}
+    return {}
+
+
 class AvaliadorStockfish:
     """Abre o Stockfish uma vez e avalia posições na profundidade pedida.
 
@@ -77,7 +87,7 @@ class AvaliadorStockfish:
         if not Path(caminho).exists():
             raise FileNotFoundError(f"Stockfish não encontrado em {caminho}")
         self.profundidade = profundidade
-        self._motor = chess.engine.SimpleEngine.popen_uci(str(caminho))
+        self._motor = chess.engine.SimpleEngine.popen_uci(str(caminho), **argumentos_sem_janela())
 
     def avaliar(self, tabuleiro: chess.Board) -> Avaliacao:
         fim = avaliacao_de_fim(tabuleiro)
